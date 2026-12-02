@@ -320,6 +320,7 @@ class OrderSerializer(serializers.ModelSerializer):
     request_id = serializers.UUIDField(read_only=True)
     request_title = serializers.CharField(source="request.title", read_only=True)
     held_balance_xof = serializers.SerializerMethodField()
+    start_code_locked = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -331,6 +332,10 @@ class OrderSerializer(serializers.ModelSerializer):
             "commission_xof",
             "status",
             "held_balance_xof",
+            "scheduled_for",
+            "started_at",
+            "no_show_contest_deadline",
+            "start_code_locked",
             "created_at",
             "updated_at",
         ]
@@ -340,6 +345,19 @@ class OrderSerializer(serializers.ModelSerializer):
         from .finance import get_held_balance
 
         return get_held_balance(obj)
+
+    def get_start_code_locked(self, obj) -> bool:
+        return obj.start_code_locked_at is not None
+
+
+class StartCodeResponseSerializer(serializers.Serializer):
+    start_code = serializers.CharField(help_text="Code à 4 chiffres, affiché une seule fois.")
+
+
+class StartOrderSerializer(serializers.Serializer):
+    code = serializers.RegexField(r"^\d{4}$", error_messages={"invalid": "Saisissez 4 chiffres."})
+    latitude = serializers.FloatField(required=False, allow_null=True)
+    longitude = serializers.FloatField(required=False, allow_null=True)
 
 
 class PaymentWebhookSerializer(serializers.Serializer):

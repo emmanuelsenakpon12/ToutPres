@@ -3,7 +3,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import HomeScreen from "./index";
+import HomeScreen from "../app/index";
 import type { Provider } from "../src/api/client";
 
 jest.mock("../src/api/client", () => ({

@@ -18,6 +18,9 @@ Aucun déploiement n'est inclus ou autorisé pour cette livraison. Avant de choi
 - ajouter logs sans PII, métriques, alertes et audit de changements financiers ;
 - définir RPO/RTO, astreinte, réponse aux incidents et processus de réconciliation.
 
-## Tâches asynchrones
+## Tâches temporelles (procédure, non exécutée)
 
-Le flux cible requiert un worker et un broker durables pour l'auto-confirmation, relances et expiration des liens. Tant qu'aucun système de file n'est configuré et testé, les tâches financières ne doivent pas être considérées comme garanties.
+- Commande idempotente : `python manage.py run_scheduled_jobs`. Elle enchaîne le réexamen sans démarrage, le remboursement automatique, l'auto-confirmation 72 h après démarrage et l'envoi des SMS de secours.
+- En local, le service `scheduler` de `docker-compose.yml` l'exécute chaque minute. En production, un planificateur équivalent (cron, tâche planifiée de l'hébergeur) doit le faire, avec journalisation de chaque exécution et alerte si elle échoue.
+- L'état de la base décide : un déclenchement manqué est rattrapé à l'exécution suivante, sans double traitement.
+- Limite : ce n'est pas une file durable. Les webhooks restent traités de façon synchrone et idempotente ; une file Redis/Celery reste à brancher et à tester avant toute garantie de délai.

@@ -1,16 +1,26 @@
+from django import forms
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.admin.helpers import ActionForm
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.core.exceptions import ValidationError
 
-from .finance import record_mock_payout_result, resolve_dispute
+from .finance import (
+    FinancialConflict,
+    record_mock_payout_result,
+    resolve_dispute,
+    unlock_start_code,
+)
 from .models import (
     Category,
     Dispute,
+    FinancialAuditEvent,
     LedgerEntry,
     LedgerTransaction,
     Message,
+    NotificationEvent,
     OneTimeCode,
+    OpsAlert,
     Order,
     PaymentAttempt,
     PaymentWebhookEvent,
@@ -93,11 +103,17 @@ class MessageAdmin(admin.ModelAdmin):
         return False
 
 
+class OrderActionForm(ActionForm):
+    reason = forms.CharField(required=False, max_length=500, label="Motif (déblocage)")
+
+
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
+    action_form = OrderActionForm
     list_display = ("id", "request", "client", "provider", "amount_xof", "status", "created_at")
     list_filter = ("status", "created_at")
     search_fields = ("id", "client__phone_number", "provider__phone_number", "request__title")
+    actions = ["unlock_start_code_action"]
     readonly_fields = (
         "request",
         "proposal",
@@ -107,11 +123,34 @@ class OrderAdmin(admin.ModelAdmin):
         "commission_xof",
         "status",
         "paid_at",
+        "scheduled_for",
+        "started_at",
+        "start_code_failures",
+        "start_code_locked_at",
+        "no_show_contest_deadline",
+        "no_show_contested_at",
         "service_confirmation_requested_at",
         "service_confirmed_at",
         "created_at",
         "updated_at",
     )
+    exclude = ("start_code_hash", "start_approx_location")
+
+    @admin.action(description="Débloquer la saisie du code de démarrage (motif requis)")
+    def unlock_start_code_action(self, request, queryset):
+        reason = request.POST.get("reason", "").strip()
+        if not reason:
+            self.message_user(
+                request,
+                "Ajoutez un motif dans le champ « reason » du formulaire d'action.",
+                level="error",
+            )
+            return
+        for order in queryset:
+            try:
+                unlock_start_code(order_id=order.pk, actor=request.user, reason=reason)
+            except FinancialConflict:
+                self.message_user(request, f"Commande {order.pk} : aucun blocage à lever.")
 
     def has_add_permission(self, request):
         return False
@@ -270,3 +309,35 @@ class UserReportAdmin(admin.ModelAdmin):
         "details",
         "created_at",
     )
+
+
+@admin.register(FinancialAuditEvent)
+class FinancialAuditEventAdmin(ReadOnlyFinanceAdmin):
+    list_display = ("created_at", "action", "order", "actor")
+    list_filter = ("action", "created_at")
+    search_fields = ("action", "order__id")
+
+
+@admin.register(OpsAlert)
+class OpsAlertAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "kind", "order", "acknowledged_at")
+    list_filter = ("kind", "acknowledged_at")
+    readonly_fields = ("kind", "order", "message", "created_at")
+    exclude = ("acknowledged_by",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        if obj.acknowledged_at and obj.acknowledged_by_id is None:
+            obj.acknowledged_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(NotificationEvent)
+class NotificationEventAdmin(ReadOnlyFinanceAdmin):
+    list_display = ("created_at", "kind", "recipient", "push_delivered_at", "sms_sent_at")
+    list_filter = ("kind", "created_at")

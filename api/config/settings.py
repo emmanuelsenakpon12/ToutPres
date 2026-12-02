@@ -11,6 +11,11 @@ SECRET_KEY = os.environ.get(
 )
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost").split(",")
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -28,6 +33,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "config.cors.SimpleCorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -114,6 +120,14 @@ PLATFORM_COMMISSION_PERCENT = int(os.environ.get("PLATFORM_COMMISSION_PERCENT", 
 CLIENT_CANCELLATION_FEE_PERCENT = int(os.environ.get("CLIENT_CANCELLATION_FEE_PERCENT", "10"))
 PAYMENT_LINK_EXPIRY_MINUTES = int(os.environ.get("PAYMENT_LINK_EXPIRY_MINUTES", "60"))
 AUTO_CONFIRMATION_HOURS = int(os.environ.get("AUTO_CONFIRMATION_HOURS", "72"))
+START_CODE_MAX_FAILURES = int(os.environ.get("START_CODE_MAX_FAILURES", "3"))
+NO_SHOW_CONTEST_HOURS = int(os.environ.get("NO_SHOW_CONTEST_HOURS", "24"))
+NO_SHOW_DEFAULT_DELAY_HOURS = int(os.environ.get("NO_SHOW_DEFAULT_DELAY_HOURS", "24"))
+NEW_PROVIDER_CAP_XOF = int(os.environ.get("NEW_PROVIDER_CAP_XOF", "25000"))
+NEW_PROVIDER_MIN_SETTLED_JOBS = int(os.environ.get("NEW_PROVIDER_MIN_SETTLED_JOBS", "3"))
+PUSH_BACKEND = os.environ.get("PUSH_BACKEND", "console")
+NOTIFICATION_SMS_FALLBACK_MINUTES = int(os.environ.get("NOTIFICATION_SMS_FALLBACK_MINUTES", "10"))
+ACTIVE_SCREEN_SECONDS = int(os.environ.get("ACTIVE_SCREEN_SECONDS", "60"))
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",

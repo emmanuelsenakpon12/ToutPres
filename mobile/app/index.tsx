@@ -69,7 +69,6 @@ export default function HomeScreen() {
         <Search
           color={tokens.color.text.secondary}
           size={tokens.icon.medium}
-          accessible={false}
         />
         <TextInput
           accessibilityLabel="Rechercher un service"
@@ -109,7 +108,6 @@ export default function HomeScreen() {
               <Icon
                 color={tokens.color.brand.navy}
                 size={tokens.icon.medium}
-                accessible={false}
               />
             </View>
             <Text style={styles.categoryText}>{name}</Text>

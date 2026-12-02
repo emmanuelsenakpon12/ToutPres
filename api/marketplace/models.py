@@ -201,6 +201,8 @@ class Order(models.Model):
     class Status(models.TextChoices):
         AWAITING_PAYMENT = "awaiting_payment", "Paiement en attente"
         PAID_HELD = "paid_held", "Paiement sécurisé"
+        STARTED = "started", "Prestation démarrée"
+        NO_SHOW_REVIEW = "no_show_review", "Réexamen sans démarrage"
         SERVICE_CONFIRMED = "service_confirmed", "Prestation confirmée"
         PAYOUT_PENDING = "payout_pending", "Reversement en attente"
         PAYOUT_FAILED = "payout_failed", "Reversement échoué"
@@ -229,6 +231,14 @@ class Order(models.Model):
     paid_at = models.DateTimeField(null=True, blank=True)
     service_confirmation_requested_at = models.DateTimeField(null=True, blank=True)
     service_confirmed_at = models.DateTimeField(null=True, blank=True)
+    scheduled_for = models.DateTimeField(null=True, blank=True)
+    start_code_hash = models.CharField(max_length=128, blank=True)
+    start_code_failures = models.PositiveSmallIntegerField(default=0)
+    start_code_locked_at = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    start_approx_location = gis_models.PointField(geography=True, null=True, blank=True, srid=4326)
+    no_show_contest_deadline = models.DateTimeField(null=True, blank=True)
+    no_show_contested_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -348,6 +358,7 @@ class Refund(models.Model):
         CLIENT_CANCELLATION = "client_cancellation", "Annulation client"
         PROVIDER_CANCELLATION = "provider_cancellation", "Annulation prestataire"
         DISPUTE_RESOLUTION = "dispute_resolution", "Résolution de litige"
+        NO_SHOW = "no_show", "Prestation non démarrée"
 
     order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="refund")
     amount_xof = models.PositiveBigIntegerField()
@@ -440,3 +451,110 @@ class UserReport(models.Model):
     details = models.CharField(max_length=1000, blank=True)
     status = models.CharField(max_length=12, default="pending")
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class FinancialAuditEvent(models.Model):
+    """Journal d'audit append-only des actions financières et de sécurité."""
+
+    order = models.ForeignKey(
+        Order,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="audit_events",
+    )
+    actor = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="financial_audit_events",
+    )
+    action = models.CharField(max_length=64)
+    reason = models.CharField(max_length=500, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class OpsAlert(models.Model):
+    """Alerte à traiter par l'équipe back-office."""
+
+    class Kind(models.TextChoices):
+        START_CODE_LOCKED = "start_code_locked", "Code de démarrage bloqué"
+        PAYOUT_FAILED = "payout_failed", "Reversement en échec"
+        NO_SHOW_CONTESTED = "no_show_contested", "Réexamen contesté"
+        NOTIFICATION_UNDELIVERED = "notification_undelivered", "Notification non délivrée"
+
+    kind = models.CharField(max_length=40, choices=Kind.choices)
+    order = models.ForeignKey(
+        Order,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="ops_alerts",
+    )
+    message = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
+    acknowledged_by = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="acknowledged_ops_alerts",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class NotificationEvent(models.Model):
+    """Notification enregistrée avant envoi ; relancée par SMS si non délivrée."""
+
+    class Kind(models.TextChoices):
+        PROPOSAL_RECEIVED = "proposal_received", "Nouvelle proposition"
+        PROPOSAL_ACCEPTED = "proposal_accepted", "Proposition acceptée"
+        MESSAGE_RECEIVED = "message_received", "Nouveau message"
+        PAYMENT_LINK = "payment_link", "Lien de paiement"
+        SERVICE_STARTED = "service_started", "Prestation démarrée"
+        NO_SHOW_REVIEW = "no_show_review", "Réexamen sans démarrage"
+
+    recipient = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="notification_events",
+    )
+    kind = models.CharField(max_length=32, choices=Kind.choices)
+    title = models.CharField(max_length=120)
+    body = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+    push_delivered_at = models.DateTimeField(null=True, blank=True)
+    sms_due_at = models.DateTimeField(null=True, blank=True)
+    sms_sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["sms_due_at", "sms_sent_at"])]
+
+
+class ConversationReadState(models.Model):
+    """Dernière consultation d'une conversation par un participant (écran actif)."""
+
+    conversation = models.ForeignKey(
+        Conversation,
+        on_delete=models.CASCADE,
+        related_name="read_states",
+    )
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="conversation_reads")
+    last_seen_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["conversation", "user"],
+                name="unique_conversation_read_state",
+            )
+        ]

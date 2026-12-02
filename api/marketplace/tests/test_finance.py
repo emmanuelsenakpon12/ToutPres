@@ -27,7 +27,6 @@ from marketplace.finance import (
 )
 from marketplace.models import (
     Category,
-    Conversation,
     Dispute,
     LedgerEntry,
     LedgerTransaction,
@@ -46,49 +45,14 @@ from marketplace.models import (
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(autouse=True)
-def enable_mock_payments(settings):
-    settings.DEBUG = True
-    settings.PAYMENT_BACKEND = "mock"
+def start_paid_order(order):
+    """Le client génère le code, le prestataire le saisit : la commande passe à started."""
+    from marketplace.finance import issue_start_code, start_order
 
-
-@pytest.fixture
-def accepted_order():
-    client_user = User.objects.create_user(phone_number="+22911111111", role=User.Role.CLIENT)
-    provider = User.objects.create_user(phone_number="+22922222222", role=User.Role.PROVIDER)
-    category, _ = Category.objects.get_or_create(
-        slug="plomberie",
-        defaults={"name": "Plomberie"},
-    )
-    service_request = ServiceRequest.objects.create(
-        client=client_user,
-        category=category,
-        title="Réparer une fuite",
-        description="Le robinet fuit dans la cuisine.",
-        public_area="Cotonou",
-        status=ServiceRequest.Status.ACCEPTED,
-    )
-    proposal = Proposal.objects.create(
-        request=service_request,
-        provider=provider,
-        message="Je peux intervenir demain.",
-        price_xof=15000,
-        status=Proposal.Status.ACCEPTED,
-    )
-    order = Order.objects.create(
-        request=service_request,
-        proposal=proposal,
-        client=client_user,
-        provider=provider,
-        amount_xof=proposal.price_xof,
-        commission_xof=1500,
-    )
-    Conversation.objects.create(
-        request=service_request,
-        client=client_user,
-        provider=provider,
-    )
-    return order
+    code = issue_start_code(order_id=order.pk, actor=order.client)
+    start_order(order_id=order.pk, actor=order.provider, code=code)
+    order.refresh_from_db()
+    return code
 
 
 def create_attempt(order):
@@ -288,10 +252,10 @@ def test_webhook_event_id_cannot_be_reused_with_different_payload(accepted_order
 
 def test_auto_confirmation_releases_once_and_failed_payout_stays_owed(accepted_order):
     pay_order(accepted_order)
-    confirm_service(accepted_order.pk, accepted_order.provider)
+    start_paid_order(accepted_order)
     accepted_order.refresh_from_db()
-    accepted_order.service_confirmation_requested_at = timezone.now() - timedelta(hours=73)
-    accepted_order.save(update_fields=["service_confirmation_requested_at"])
+    accepted_order.started_at = timezone.now() - timedelta(hours=73)
+    accepted_order.save(update_fields=["started_at"])
 
     assert auto_confirm_due_services() == 1
     accepted_order.refresh_from_db()
@@ -341,8 +305,8 @@ def test_open_dispute_blocks_auto_confirmation_and_admin_can_refund(accepted_ord
         reason="La prestation n'est pas terminée.",
     )
     accepted_order.status = Order.Status.DISPUTED
-    accepted_order.service_confirmation_requested_at = timezone.now() - timedelta(hours=73)
-    accepted_order.save(update_fields=["status", "service_confirmation_requested_at"])
+    accepted_order.started_at = timezone.now() - timedelta(hours=73)
+    accepted_order.save(update_fields=["status", "started_at"])
 
     assert auto_confirm_due_services() == 0
     dispute = resolve_dispute(
@@ -449,6 +413,7 @@ def test_review_is_available_after_payout_once_per_participant(accepted_order):
     assert early.status_code == 409
 
     pay_order(accepted_order)
+    start_paid_order(accepted_order)
     confirm_service(accepted_order.pk, accepted_order.client)
     payout = Payout.objects.get(order=accepted_order)
     record_mock_payout_result(
@@ -531,9 +496,7 @@ def test_user_report_requires_a_related_user_or_request(accepted_order):
     ("backend", "debug"),
     [("mock", False), ("real", True)],
 )
-def test_mock_payment_operations_require_debug_and_mock_backend(
-    accepted_order, backend, debug
-):
+def test_mock_payment_operations_require_debug_and_mock_backend(accepted_order, backend, debug):
     with override_settings(PAYMENT_BACKEND=backend, DEBUG=debug):
         with pytest.raises(NotImplementedError):
             create_payment_attempt(accepted_order.pk)
@@ -788,6 +751,7 @@ def test_dispute_release_resolution_creates_payout(accepted_order):
 
 def test_payout_result_is_idempotent_after_success_and_rejects_invalid_state(accepted_order):
     pay_order(accepted_order)
+    start_paid_order(accepted_order)
     confirm_service(accepted_order.pk, accepted_order.client)
     payout = Payout.objects.get(order=accepted_order)
     first = record_mock_payout_result(

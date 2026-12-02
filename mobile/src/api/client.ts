@@ -120,6 +120,23 @@ async function requestJson<T>(
 ): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${path}`, init);
   if (!response.ok) {
+    // Les messages métier (code incorrect, action impossible) sont en français et sans donnée sensible.
+    if ([409, 422, 423].includes(response.status)) {
+      const detail = await response
+        .json()
+        .then((body: unknown) =>
+          typeof body === "object" &&
+          body !== null &&
+          "detail" in body &&
+          typeof (body as { detail: unknown }).detail === "string"
+            ? (body as { detail: string }).detail
+            : null,
+        )
+        .catch(() => null);
+      if (detail) {
+        throw new Error(detail);
+      }
+    }
     throw new Error(
       response.status === 401
         ? "Votre session a expiré. Reconnectez-vous."
@@ -265,6 +282,34 @@ export function simulatePaymentSuccess(attemptId: string, accessToken: string) {
       headers: { Authorization: `Bearer ${accessToken}` },
     },
   );
+}
+
+/** Le client génère son code de démarrage ; affiché une seule fois. */
+export function issueStartCode(orderId: string, accessToken: string) {
+  return requestJson(
+    `/orders/${encodeURIComponent(orderId)}/start-code/`,
+    z.object({ start_code: z.string().regex(/^\d{4}$/) }),
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+}
+
+/** Le prestataire saisit le code communiqué par le client. */
+export function startOrder(
+  orderId: string,
+  code: string,
+  accessToken: string,
+) {
+  return requestJson(`/orders/${encodeURIComponent(orderId)}/start/`, orderSchema, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ code }),
+  });
 }
 
 export function confirmOrder(orderId: string, accessToken: string) {

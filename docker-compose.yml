@@ -31,5 +31,20 @@ services:
       sh -c "python manage.py migrate &&
              python manage.py runserver 0.0.0.0:8000"
 
+  scheduler:
+    build:
+      context: ./api
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./api:/app
+    # Exécute les tâches temporelles (réexamen, auto-confirmation, SMS de secours) chaque minute.
+    # La commande est idempotente : l'état de la base décide.
+    command: >
+      sh -c "while true; do python manage.py run_scheduled_jobs; sleep 60; done"
+
 volumes:
   postgres_data:

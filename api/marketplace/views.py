@@ -8,25 +8,32 @@ from django.contrib.gis.measure import D
 from django.db import transaction
 from django.db.models import Avg, Count, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics, permissions, serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import notifications
 from .finance import (
     cancel_order,
     confirm_service,
+    contest_no_show,
     create_order_for_accepted_proposal,
     create_payment_attempt,
+    issue_start_code,
     open_dispute,
     process_payment_webhook,
     record_mock_payout_result,
+    record_security_event,
     resolve_dispute,
+    start_order,
     verify_webhook_signature,
 )
 from .models import (
     Category,
     Conversation,
+    ConversationReadState,
     Message,
     OneTimeCode,
     Order,
@@ -65,6 +72,8 @@ from .serializers import (
     ReviewCreateSerializer,
     ReviewSerializer,
     ServiceRequestSerializer,
+    StartCodeResponseSerializer,
+    StartOrderSerializer,
     UserReportSerializer,
     UserSerializer,
     VerifyCodeSerializer,
@@ -240,6 +249,15 @@ class RequestProposalListCreateView(generics.ListCreateAPIView):
             User.objects.select_for_update().get(pk=request.user.pk)
             return super().create(request, *args, **kwargs)
 
+    def perform_create(self, serializer):
+        serializer.save()
+        notifications.notify(
+            self.service_request.client,
+            kind=notifications.Kind.PROPOSAL_RECEIVED,
+            title="Nouvelle proposition",
+            body="Un prestataire a répondu à votre demande.",
+        )
+
 
 class AcceptProposalView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -285,6 +303,12 @@ class AcceptProposalView(APIView):
                 provider=proposal.provider,
             )
             order = create_order_for_accepted_proposal(proposal)
+            notifications.notify(
+                proposal.provider,
+                kind=notifications.Kind.PROPOSAL_ACCEPTED,
+                title="Proposition acceptée",
+                body="Le client a accepté votre proposition. Ouvrez la conversation.",
+            )
 
         return Response(
             {
@@ -334,6 +358,40 @@ class ConversationMessagesView(generics.ListCreateAPIView):
     def create(self, request, *args, **kwargs):
         self.conversation = self.get_conversation()
         return super().create(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        serializer.save()
+        conversation = self.conversation
+        recipient = (
+            conversation.provider
+            if self.request.user.pk == conversation.client_id
+            else conversation.client
+        )
+        if not notifications.recipient_has_active_screen(recipient, conversation):
+            notifications.notify(
+                recipient,
+                kind=notifications.Kind.MESSAGE_RECEIVED,
+                title="Nouveau message",
+                body="Vous avez reçu un message sur ToutPrès.",
+            )
+
+
+class ConversationSeenView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request, conversation_id):
+        user = request.user
+        conversation = get_object_or_404(
+            Conversation.objects.filter(Q(client=user) | Q(provider=user)),
+            pk=conversation_id,
+        )
+        ConversationReadState.objects.update_or_create(
+            conversation=conversation,
+            user=user,
+            defaults={"last_seen_at": timezone.now()},
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class OrderListView(generics.ListAPIView):
@@ -421,6 +479,7 @@ class PaymentWebhookView(APIView):
             request.body,
             request.headers.get("X-ToutPres-Signature", ""),
         ):
+            record_security_event("webhook_signature_invalid")
             return Response(
                 {"detail": "Signature de notification invalide."},
                 status=status.HTTP_401_UNAUTHORIZED,
@@ -632,9 +691,7 @@ class ProfileExportView(APIView):
 
     @extend_schema(
         responses={
-            200: OpenApiResponse(
-                description="Export JSON des données personnelles du compte."
-            )
+            200: OpenApiResponse(description="Export JSON des données personnelles du compte.")
         }
     )
     def get(self, request):
@@ -791,3 +848,53 @@ class ProfileDeletionView(APIView):
             {"detail": "Votre compte a été désactivé et vos données personnelles anonymisées."},
             status=status.HTTP_200_OK,
         )
+
+
+class OrderStartCodeView(APIView):
+    """Le client génère et affiche un code de démarrage (affiché une seule fois)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=None, responses={201: StartCodeResponseSerializer})
+    def post(self, request, pk):
+        order = get_object_or_404(Order, pk=pk, client=request.user)
+        code = issue_start_code(order_id=order.pk, actor=request.user)
+        return Response({"start_code": code}, status=status.HTTP_201_CREATED)
+
+
+class OrderStartView(APIView):
+    """Le prestataire saisit le code communiqué par le client."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=StartOrderSerializer, responses={200: OrderSerializer})
+    def post(self, request, pk):
+        serializer = StartOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        get_object_or_404(Order, pk=pk, provider=request.user)
+        order = start_order(
+            order_id=pk,
+            actor=request.user,
+            code=serializer.validated_data["code"],
+            latitude=serializer.validated_data.get("latitude"),
+            longitude=serializer.validated_data.get("longitude"),
+        )
+        return Response(OrderSerializer(order).data)
+
+
+class OrderNoShowContestView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(
+        request=DisputeCreateSerializer, responses={201: DisputeCreateResponseSerializer}
+    )
+    def post(self, request, pk):
+        serializer = DisputeCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        get_object_or_404(Order, pk=pk, provider=request.user)
+        dispute = contest_no_show(
+            order_id=pk,
+            actor=request.user,
+            reason=serializer.validated_data["reason"],
+        )
+        return Response({"dispute_id": dispute.pk}, status=status.HTTP_201_CREATED)

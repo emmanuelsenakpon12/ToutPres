@@ -16,13 +16,20 @@ import {
   createReview,
   fetchOrders,
   fetchReviews,
+  issueStartCode,
   openOrderDispute,
   simulatePaymentSuccess,
+  startOrder,
   startPayment,
   type Order,
 } from "../../src/api/client";
 import { useSession } from "../../src/auth/SessionContext";
 import { tokens } from "../../src/theme/tokens";
+import {
+  formatStartCodeForDisplay,
+  isValidStartCode,
+  normalizeStartCodeInput,
+} from "../../src/orders/startCode";
 
 export default function OrdersScreen() {
   const { session, isLoading } = useSession();
@@ -88,6 +95,8 @@ function OrderCard({
   const [attemptId, setAttemptId] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [startCodeInput, setStartCodeInput] = useState("");
+  const [revealedStartCode, setRevealedStartCode] = useState("");
   const [disputeReason, setDisputeReason] = useState("");
   const [disputeFormVisible, setDisputeFormVisible] = useState(false);
   const [reviewRating, setReviewRating] = useState(5);
@@ -125,14 +134,34 @@ function OrderCard({
     },
     onError: (reason) => setError(reason.message),
   });
+  const issueCodeMutation = useMutation({
+    mutationFn: () => issueStartCode(order.id, accessToken),
+    onSuccess: (result) => {
+      setRevealedStartCode(result.start_code);
+      setNotice(
+        "Code généré. Communiquez-le au prestataire à son arrivée. Il ne sera plus affiché après.",
+      );
+      setError("");
+    },
+    onError: (reason) => setError(reason.message),
+  });
+  const startMutation = useMutation({
+    mutationFn: () => startOrder(order.id, startCodeInput, accessToken),
+    onSuccess: async () => {
+      setStartCodeInput("");
+      setNotice("Prestation démarrée. Le client a 72 heures pour confirmer la fin.");
+      setError("");
+      await refreshOrders();
+    },
+    onError: (reason) => {
+      setStartCodeInput("");
+      setError(reason.message);
+    },
+  });
   const confirmMutation = useMutation({
     mutationFn: () => confirmOrder(order.id, accessToken),
-    onSuccess: async (result) => {
-      setNotice(
-        result.released
-          ? "Prestation confirmée. Le reversement simulé est en attente."
-          : "Votre demande de confirmation a été envoyée au client.",
-      );
+    onSuccess: async () => {
+      setNotice("Prestation confirmée. Le reversement simulé est en attente.");
       setError("");
       await refreshOrders();
     },
@@ -200,14 +229,66 @@ function OrderCard({
           disabled={simulateMutation.isPending}
         />
       ) : null}
-      {order.status === "paid_held" ? (
+      {order.status === "paid_held" && isClient ? (
+        revealedStartCode ? (
+          <View style={styles.codeBox} accessibilityRole="text">
+            <Text style={styles.codeLabel}>Votre code de démarrage</Text>
+            <Text
+              selectable
+              accessibilityLabel={`Code de démarrage : ${formatStartCodeForDisplay(revealedStartCode)}`}
+              style={styles.codeValue}
+            >
+              {formatStartCodeForDisplay(revealedStartCode)}
+            </Text>
+          </View>
+        ) : (
+          <ActionButton
+            label={
+              issueCodeMutation.isPending
+                ? "Génération…"
+                : "Afficher mon code de démarrage"
+            }
+            onPress={() => issueCodeMutation.mutate()}
+            disabled={issueCodeMutation.isPending}
+          />
+        )
+      ) : null}
+      {order.status === "paid_held" && !isClient ? (
+        <View style={styles.form}>
+          <Text style={styles.body}>
+            Demandez le code à 4 chiffres au client à votre arrivée.
+          </Text>
+          <TextInput
+            accessibilityLabel="Code de démarrage à 4 chiffres"
+            keyboardType="number-pad"
+            maxLength={4}
+            value={startCodeInput}
+            onChangeText={(value) =>
+              setStartCodeInput(normalizeStartCodeInput(value))
+            }
+            placeholder="0000"
+            placeholderTextColor={tokens.color.text.secondary}
+            style={styles.codeInput}
+          />
+          <ActionButton
+            label={
+              startMutation.isPending
+                ? "Vérification…"
+                : "Démarrer la prestation"
+            }
+            onPress={() => startMutation.mutate()}
+            disabled={
+              startMutation.isPending || !isValidStartCode(startCodeInput)
+            }
+          />
+        </View>
+      ) : null}
+      {order.status === "started" && isClient ? (
         <ActionButton
           label={
             confirmMutation.isPending
               ? "Envoi…"
-              : isClient
-                ? "Confirmer la prestation terminée"
-                : "Demander la confirmation au client"
+              : "Confirmer la prestation terminée"
           }
           onPress={() => confirmMutation.mutate()}
           disabled={confirmMutation.isPending}
@@ -223,7 +304,7 @@ function OrderCard({
           secondary
         />
       ) : null}
-      {order.status === "paid_held" ? (
+      {["paid_held", "started"].includes(order.status) ? (
         disputeFormVisible ? (
           <View style={styles.form}>
             <TextInput
@@ -378,7 +459,9 @@ function formatXof(amount: number) {
 function orderStatusLabel(status: string) {
   const labels: Record<string, string> = {
     awaiting_payment: "En attente de paiement",
-    paid_held: "Paiement sécurisé · prestation en attente",
+    paid_held: "Paiement sécurisé · prestation en attente de démarrage",
+    started: "Prestation démarrée · en attente de votre confirmation",
+    no_show_review: "Réexamen : prestation non démarrée à la date prévue",
     service_confirmed: "Prestation confirmée",
     payout_pending: "Reversement en attente",
     payout_failed: "Reversement échoué · fonds retenus",
@@ -392,6 +475,36 @@ function orderStatusLabel(status: string) {
 }
 
 const styles = StyleSheet.create({
+  codeBox: {
+    borderWidth: 1,
+    borderColor: tokens.color.border.default,
+    borderRadius: tokens.radius.medium,
+    padding: tokens.spacing[4],
+    gap: tokens.spacing[2],
+    backgroundColor: tokens.color.surface.primary,
+  },
+  codeLabel: {
+    fontSize: tokens.typography.size.small,
+    color: tokens.color.text.secondary,
+  },
+  codeValue: {
+    fontSize: tokens.typography.size.title,
+    lineHeight: tokens.typography.lineHeight.title,
+    fontWeight: "700",
+    color: tokens.color.brand.navy,
+    letterSpacing: 4,
+  },
+  codeInput: {
+    minHeight: tokens.touchTarget.minimum,
+    borderWidth: 1,
+    borderColor: tokens.color.border.default,
+    borderRadius: tokens.radius.small,
+    paddingHorizontal: tokens.spacing[4],
+    fontSize: tokens.typography.size.title,
+    color: tokens.color.text.primary,
+    backgroundColor: tokens.color.surface.primary,
+    letterSpacing: 4,
+  },
   content: {
     flexGrow: 1,
     padding: tokens.spacing[6],
