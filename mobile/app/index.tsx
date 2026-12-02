@@ -141,6 +141,11 @@ export default function HomeScreen() {
                   .join(" · ")}
               </Text>
               <Text style={styles.providerArea}>{provider.public_area}</Text>
+              <Text style={styles.providerRating}>
+                {provider.rating_average === null
+                  ? "Pas encore d’avis"
+                  : `${provider.rating_average.toLocaleString("fr-FR")}/5 · ${provider.rating_count} avis`}
+              </Text>
             </View>
           ))
         ) : (
@@ -161,6 +166,55 @@ export default function HomeScreen() {
           <Text style={styles.primaryButtonText}>Publier une demande</Text>
         </Pressable>
       </Link>
+
+      <View style={styles.navigation}>
+        <Link href="/requests" asChild>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.secondaryButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.secondaryButtonText}>Mes demandes</Text>
+          </Pressable>
+        </Link>
+        <Link href="/orders" asChild>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.secondaryButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.secondaryButtonText}>Mes commandes</Text>
+          </Pressable>
+        </Link>
+        <Link href="/conversations" asChild>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.secondaryButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.secondaryButtonText}>Messages</Text>
+          </Pressable>
+        </Link>
+        <Link href="/profile" asChild>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.secondaryButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.secondaryButtonText}>
+              Mon profil et mes données
+            </Text>
+          </Pressable>
+        </Link>
+      </View>
 
       <Text style={styles.trustNote}>
         Des services proches, des échanges en toute confiance.
@@ -202,6 +256,11 @@ const styles = StyleSheet.create({
   },
   providerArea: {
     color: tokens.color.text.secondary,
+    fontFamily: tokens.typography.family,
+    fontSize: tokens.typography.size.small,
+  },
+  providerRating: {
+    color: tokens.color.status.info,
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.small,
   },
@@ -349,6 +408,9 @@ const styles = StyleSheet.create({
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.body,
     fontWeight: "700",
+  },
+  navigation: {
+    gap: tokens.spacing[2],
   },
   trustNote: {
     color: tokens.color.text.secondary,

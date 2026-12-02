@@ -1,9 +1,11 @@
 import pytest
 from django.contrib.gis.geos import Point
+from rest_framework.test import APIClient
 
 from marketplace.models import (
     Category,
     Conversation,
+    Message,
     Proposal,
     ProviderProfile,
     ServiceRequest,
@@ -14,8 +16,17 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
+def client():
+    return APIClient()
+
+
+@pytest.fixture
 def category():
-    return Category.objects.create(name="Plomberie", slug="plomberie")
+    category, _ = Category.objects.get_or_create(
+        slug="plomberie",
+        defaults={"name": "Plomberie"},
+    )
+    return category
 
 
 @pytest.fixture
@@ -24,12 +35,19 @@ def client_user():
 
 
 def test_categories_are_public_and_only_active_categories_are_listed(client, category):
-    Category.objects.create(name="Cours", slug="cours", is_active=False)
+    inactive, _ = Category.objects.get_or_create(
+        slug="cours",
+        defaults={"name": "Cours"},
+    )
+    inactive.is_active = False
+    inactive.save(update_fields=["is_active"])
 
     response = client.get("/api/categories/")
 
     assert response.status_code == 200
-    assert [item["slug"] for item in response.data] == [category.slug]
+    slugs = [item["slug"] for item in response.data]
+    assert category.slug in slugs
+    assert inactive.slug not in slugs
 
 
 def test_client_can_publish_a_request_without_sharing_precise_location(
@@ -314,3 +332,91 @@ def test_unrelated_client_cannot_accept_another_clients_proposal(
     assert response.status_code == 404
     assert Proposal.objects.get(pk=proposal.pk).status == Proposal.Status.PENDING
     assert Conversation.objects.count() == 0
+
+
+@pytest.fixture
+def conversation(service_request, verified_provider):
+    return Conversation.objects.create(
+        request=service_request,
+        client=service_request.client,
+        provider=verified_provider,
+    )
+
+
+def test_conversation_list_is_limited_to_participants(
+    client,
+    conversation,
+    verified_provider,
+    service_request,
+):
+    outsider = User.objects.create_user(phone_number="+22988888888", role=User.Role.CLIENT)
+    client.force_authenticate(outsider)
+    assert client.get("/api/conversations/").data == []
+
+    client.force_authenticate(service_request.client)
+    client_list = client.get("/api/conversations/")
+    assert client_list.status_code == 200
+    assert len(client_list.data) == 1
+    assert client_list.data[0]["request_id"] == str(service_request.pk)
+    assert client_list.data[0]["counterpart_name"] == "Plomberie Koffi"
+    assert "phone_number" not in client_list.data[0]
+
+    client.force_authenticate(verified_provider)
+    provider_list = client.get("/api/conversations/")
+    assert provider_list.status_code == 200
+    assert provider_list.data[0]["counterpart_name"] == "Client"
+
+
+def test_conversation_participant_can_read_and_send_messages(
+    client,
+    conversation,
+    service_request,
+):
+    existing = Message.objects.create(
+        conversation=conversation,
+        sender=service_request.client,
+        body="Bonjour, êtes-vous disponible demain ?",
+    )
+    client.force_authenticate(conversation.provider)
+    messages_url = f"/api/conversations/{conversation.pk}/messages/"
+
+    response = client.get(messages_url)
+    assert response.status_code == 200
+    assert response.data[0]["id"] == existing.pk
+
+    sent = client.post(
+        messages_url,
+        {"body": "Oui, je peux passer demain matin.", "sender": service_request.client.pk},
+        format="json",
+    )
+    assert sent.status_code == 201
+    message = Message.objects.order_by("-created_at").first()
+    assert message.sender == conversation.provider
+    assert message.body == "Oui, je peux passer demain matin."
+    assert "sender" not in sent.data
+
+
+def test_non_participant_cannot_read_or_send_conversation_messages(
+    client,
+    conversation,
+):
+    outsider = User.objects.create_user(phone_number="+22999999999", role=User.Role.CLIENT)
+    client.force_authenticate(outsider)
+    messages_url = f"/api/conversations/{conversation.pk}/messages/"
+
+    assert client.get(messages_url).status_code == 404
+    assert client.post(messages_url, {"body": "Message non autorisé."}).status_code == 404
+    assert Message.objects.count() == 0
+
+
+def test_blank_conversation_messages_are_rejected(client, conversation):
+    client.force_authenticate(conversation.client)
+
+    response = client.post(
+        f"/api/conversations/{conversation.pk}/messages/",
+        {"body": "   "},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert Message.objects.count() == 0

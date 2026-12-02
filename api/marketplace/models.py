@@ -3,7 +3,9 @@ import uuid
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.contrib.gis.db import models as gis_models
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -89,6 +91,24 @@ class ProviderProfile(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class ProviderSubscription(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        INACTIVE = "inactive", "Inactive"
+        CANCELLED = "cancelled", "Annulée"
+
+    provider = models.OneToOneField(
+        User,
+        on_delete=models.PROTECT,
+        related_name="subscription",
+    )
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.INACTIVE)
+    monthly_price_xof = models.PositiveBigIntegerField(default=0)
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class Category(models.Model):
     name = models.CharField(max_length=80, unique=True)
     slug = models.SlugField(unique=True)
@@ -160,11 +180,263 @@ class Conversation(models.Model):
 
 
 class Message(models.Model):
+    class Kind(models.TextChoices):
+        TEXT = "text", "Message"
+        PAYMENT_LINK = "payment_link", "Lien de paiement"
+        SYSTEM = "system", "Information ToutPrès"
+
     conversation = models.ForeignKey(
         Conversation,
         on_delete=models.CASCADE,
         related_name="messages",
     )
-    sender = models.ForeignKey(User, on_delete=models.PROTECT)
+    sender = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT)
     body = models.CharField(max_length=2000)
+    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.TEXT)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Order(models.Model):
+    class Status(models.TextChoices):
+        AWAITING_PAYMENT = "awaiting_payment", "Paiement en attente"
+        PAID_HELD = "paid_held", "Paiement sécurisé"
+        SERVICE_CONFIRMED = "service_confirmed", "Prestation confirmée"
+        PAYOUT_PENDING = "payout_pending", "Reversement en attente"
+        PAYOUT_FAILED = "payout_failed", "Reversement échoué"
+        PAYOUT_SENT = "payout_sent", "Reversement effectué"
+        DISPUTED = "disputed", "En litige"
+        PARTIALLY_REFUNDED = "partially_refunded", "Partiellement remboursée"
+        REFUNDED = "refunded", "Remboursée"
+        CANCELLED = "cancelled", "Annulée"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    request = models.OneToOneField(
+        ServiceRequest,
+        on_delete=models.PROTECT,
+        related_name="order",
+    )
+    proposal = models.OneToOneField(Proposal, on_delete=models.PROTECT, related_name="order")
+    client = models.ForeignKey(User, on_delete=models.PROTECT, related_name="client_orders")
+    provider = models.ForeignKey(User, on_delete=models.PROTECT, related_name="provider_orders")
+    amount_xof = models.PositiveBigIntegerField()
+    commission_xof = models.PositiveBigIntegerField()
+    status = models.CharField(
+        max_length=24,
+        choices=Status.choices,
+        default=Status.AWAITING_PAYMENT,
+    )
+    paid_at = models.DateTimeField(null=True, blank=True)
+    service_confirmation_requested_at = models.DateTimeField(null=True, blank=True)
+    service_confirmed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount_xof__gt=0),
+                name="order_amount_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(commission_xof__lte=models.F("amount_xof")),
+                name="order_commission_not_above_amount",
+            ),
+        ]
+
+
+class PaymentAttempt(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "En attente"
+        SUCCEEDED = "succeeded", "Réussi"
+        FAILED = "failed", "Échoué"
+        EXPIRED = "expired", "Expiré"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="payment_attempts")
+    provider = models.CharField(max_length=16, default="mock")
+    provider_reference = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    checkout_token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    amount_xof = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    expires_at = models.DateTimeField()
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class LedgerTransaction(models.Model):
+    class Kind(models.TextChoices):
+        COLLECTION = "collection", "Encaissement"
+        RELEASE = "release", "Libération"
+        REFUND = "refund", "Remboursement"
+        PAYOUT = "payout", "Reversement"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="ledger_transactions")
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    idempotency_key = models.CharField(max_length=128, unique=True)
+    reason = models.CharField(max_length=500)
+    actor = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="financial_actions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class LedgerEntry(models.Model):
+    class Account(models.TextChoices):
+        CASH_CLEARING = "cash_clearing", "Compte de collecte simulé"
+        ESCROW_PAYABLE = "escrow_payable", "Fonds retenus"
+        PLATFORM_REVENUE = "platform_revenue", "Commission plateforme"
+        PROVIDER_PAYABLE = "provider_payable", "Somme due au prestataire"
+
+    class Side(models.TextChoices):
+        DEBIT = "debit", "Débit"
+        CREDIT = "credit", "Crédit"
+
+    transaction = models.ForeignKey(
+        LedgerTransaction,
+        on_delete=models.PROTECT,
+        related_name="entries",
+    )
+    account = models.CharField(max_length=24, choices=Account.choices)
+    side = models.CharField(max_length=6, choices=Side.choices)
+    amount_xof = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default="XOF")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount_xof__gt=0),
+                name="ledger_entry_amount_positive",
+            ),
+        ]
+
+
+class PaymentWebhookEvent(models.Model):
+    provider = models.CharField(max_length=16, default="mock")
+    provider_event_id = models.CharField(max_length=128, unique=True)
+    payload_sha256 = models.CharField(max_length=64)
+    processed_at = models.DateTimeField(auto_now_add=True)
+
+
+class Payout(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "En attente"
+        SENT = "sent", "Envoyé"
+        FAILED = "failed", "Échoué"
+
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="payout")
+    amount_xof = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    provider_reference = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    last_error = models.CharField(max_length=240, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class Refund(models.Model):
+    class Reason(models.TextChoices):
+        CLIENT_CANCELLATION = "client_cancellation", "Annulation client"
+        PROVIDER_CANCELLATION = "provider_cancellation", "Annulation prestataire"
+        DISPUTE_RESOLUTION = "dispute_resolution", "Résolution de litige"
+
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="refund")
+    amount_xof = models.PositiveBigIntegerField()
+    fee_xof = models.PositiveBigIntegerField(default=0)
+    reason = models.CharField(max_length=24, choices=Reason.choices)
+    idempotency_key = models.CharField(max_length=128, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Dispute(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "open", "Ouvert"
+        RESOLVED = "resolved", "Résolu"
+
+    class Resolution(models.TextChoices):
+        RELEASE = "release", "Libérer au prestataire"
+        REFUND = "refund", "Rembourser le client"
+        SPLIT = "split", "Partager les fonds"
+
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="dispute")
+    opened_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="opened_disputes")
+    reason = models.CharField(max_length=1000)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.OPEN)
+    resolution = models.CharField(max_length=12, choices=Resolution.choices, blank=True)
+    refund_xof = models.PositiveBigIntegerField(null=True, blank=True)
+    resolution_reason = models.CharField(max_length=1000, blank=True)
+    resolved_by = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="resolved_disputes",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+
+class Review(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="reviews")
+    author = models.ForeignKey(User, on_delete=models.PROTECT, related_name="written_reviews")
+    recipient = models.ForeignKey(User, on_delete=models.PROTECT, related_name="received_reviews")
+    rating = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    comment = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["order", "author"], name="unique_review_per_author"),
+            models.CheckConstraint(
+                condition=Q(rating__gte=1) & Q(rating__lte=5),
+                name="review_rating_between_one_and_five",
+            ),
+        ]
+
+
+class PrivacyRequest(models.Model):
+    class Kind(models.TextChoices):
+        EXPORT = "export", "Export des données"
+        DELETION = "deletion", "Suppression du compte"
+
+    class Status(models.TextChoices):
+        RECEIVED = "received", "Reçue"
+        COMPLETED = "completed", "Terminée"
+
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="privacy_requests")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.RECEIVED)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class UserReport(models.Model):
+    reporter = models.ForeignKey(User, on_delete=models.PROTECT, related_name="reports")
+    reported_user = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="reports_against",
+    )
+    service_request = models.ForeignKey(
+        ServiceRequest,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="reports",
+    )
+    reason = models.CharField(max_length=80)
+    details = models.CharField(max_length=1000, blank=True)
+    status = models.CharField(max_length=12, default="pending")
     created_at = models.DateTimeField(auto_now_add=True)

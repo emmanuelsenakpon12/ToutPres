@@ -2,68 +2,1360 @@ openapi: 3.0.3
 info:
   title: ToutPrès API
   version: 0.1.0
-  description: Contrat cible du MVP. Les opérations financières réelles restent désactivées tant que la conformité n'est pas validée.
-servers:
-  - url: /api
+  description: API de services de proximité au Bénin.
 paths:
-  /auth/register/:
+  /api/admin/disputes/{id}/resolve/:
     post:
-      summary: Créer un compte et demander un code de vérification
+      operationId: admin_disputes_resolve_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisputeResolution'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DisputeResolution'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DisputeResolution'
+        required: true
+      security:
+      - jwtAuth: []
       responses:
-        "202": { description: Code demandé si la requête est recevable }
-  /auth/verify/:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputeResolutionResponse'
+          description: ''
+  /api/admin/payouts/{id}/simulate-result/:
     post:
-      summary: Vérifier un code à usage unique et ouvrir une session
+      operationId: admin_payouts_simulate_result_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MockPayoutResult'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MockPayoutResult'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MockPayoutResult'
+        required: true
+      security:
+      - jwtAuth: []
       responses:
-        "200": { description: Jetons JWT émis }
-  /auth/token/refresh/:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MockPayoutResponse'
+          description: ''
+  /api/auth/register/:
     post:
-      summary: Renouveler un jeton JWT
+      operationId: auth_register_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Register'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Register'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Register'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
       responses:
-        "200": { description: Jeton renouvelé }
-  /profile/:
-    get: { summary: Lire son profil, responses: { "200": { description: Profil courant } } }
-    patch: { summary: Mettre à jour son profil, responses: { "200": { description: Profil mis à jour } } }
-  /categories/:
-    get: { summary: Lister les catégories actives, responses: { "200": { description: Catégories } } }
-  /providers/:
-    get: { summary: Rechercher des prestataires vérifiés par catégorie et rayon, responses: { "200": { description: Résultats avec localisation approximative } } }
-  /requests/:
-    get: { summary: Lister ses demandes ou les demandes ouvertes pour un prestataire vérifié, responses: { "200": { description: Demandes visibles par l'utilisateur sans coordonnées privées } } }
-    post: { summary: Publier une demande, responses: { "201": { description: Demande créée } } }
-  /requests/{id}/:
-    get: { summary: Lire une demande autorisée, responses: { "200": { description: Demande } } }
-  /requests/{id}/proposals/:
-    get: { summary: Lister les propositions visibles sur une demande, responses: { "200": { description: Propositions de la demande ou réponse du prestataire courant } } }
-    post: { summary: Répondre à une demande ouverte avec un prix entier en FCFA, responses: { "201": { description: Proposition créée }, "403": { description: Prestataire non vérifié ou quota mensuel atteint } } }
-  /proposals/{id}/accept/:
-    post: { summary: Accepter une proposition et ouvrir une conversation, responses: { "200": { description: Proposition acceptée }, "409": { description: Demande déjà clôturée } } }
-  /conversations/:
-    get: { summary: Lister ses conversations, responses: { "200": { description: Conversations autorisées } } }
-  /conversations/{id}/messages/:
-    get: { summary: Lire les messages autorisés, responses: { "200": { description: Messages } } }
-    post: { summary: Envoyer un message, responses: { "201": { description: Message créé } } }
-  /orders/{id}/:
-    get: { summary: Lire une commande à laquelle on participe, responses: { "200": { description: Commande et statut financier serveur } } }
-  /orders/{id}/payment-link/:
-    post: { summary: Créer ou récupérer un lien de paiement mock, responses: { "202": { description: Instructions de paiement simulées } } }
-  /payments/webhook/{provider}/:
-    post: { summary: Recevoir un webhook fournisseur, responses: { "200": { description: Événement accepté ou doublon idempotent } } }
-  /orders/{id}/confirm-service/:
-    post: { summary: Confirmer la fin d'une prestation, responses: { "200": { description: Confirmation enregistrée } } }
-  /orders/{id}/disputes/:
-    post: { summary: Ouvrir un litige avant libération, responses: { "201": { description: Litige créé et fonds bloqués } } }
-  /reviews/:
-    post: { summary: Publier un avis après libération, responses: { "201": { description: Avis publié } } }
-  /me/export/:
-    post: { summary: Demander un export de ses données personnelles, responses: { "202": { description: Export demandé } } }
-  /me/deletion/:
-    post: { summary: Demander la suppression de son compte, responses: { "202": { description: Demande de suppression reçue } } }
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Register'
+          description: ''
+  /api/auth/token/refresh/:
+    post:
+      operationId: auth_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/auth/verify/:
+    post:
+      operationId: auth_verify_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyCode'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VerifyCode'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VerifyCode'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyCode'
+          description: ''
+  /api/categories/:
+    get:
+      operationId: categories_list
+      tags:
+      - categories
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+          description: ''
+  /api/conversations/:
+    get:
+      operationId: conversations_list
+      tags:
+      - conversations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Conversation'
+          description: ''
+  /api/conversations/{conversation_id}/messages/:
+    get:
+      operationId: conversations_messages_list
+      parameters:
+      - in: path
+        name: conversation_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - conversations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+          description: ''
+    post:
+      operationId: conversations_messages_create
+      parameters:
+      - in: path
+        name: conversation_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - conversations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Message'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Message'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Message'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/orders/:
+    get:
+      operationId: orders_list
+      tags:
+      - orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+          description: ''
+  /api/orders/{id}/cancel/:
+    post:
+      operationId: orders_cancel_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+  /api/orders/{id}/confirm/:
+    post:
+      operationId: orders_confirm_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderConfirmationResponse'
+          description: ''
+  /api/orders/{id}/disputes/:
+    post:
+      operationId: orders_disputes_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - orders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisputeCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DisputeCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DisputeCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputeCreateResponse'
+          description: ''
+  /api/orders/{id}/payment-attempts/:
+    post:
+      operationId: orders_payment_attempts_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - orders
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentAttemptResponse'
+          description: ''
+  /api/orders/{id}/reviews/:
+    get:
+      operationId: orders_reviews_list
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Review'
+          description: ''
+    post:
+      operationId: orders_reviews_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - orders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewCreate'
+          description: ''
+  /api/payment-attempts/{id}/simulate-success/:
+    post:
+      operationId: payment_attempts_simulate_success_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - payment-attempts
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentSimulationResponse'
+          description: ''
+  /api/payments/webhook/:
+    post:
+      operationId: payments_webhook_create
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentWebhook'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PaymentWebhook'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PaymentWebhook'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentWebhookResponse'
+          description: ''
+  /api/profile/:
+    get:
+      operationId: profile_retrieve
+      tags:
+      - profile
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/profile/deletion/:
+    post:
+      operationId: profile_deletion_create
+      tags:
+      - profile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrivacyDeletion'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PrivacyDeletion'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PrivacyDeletion'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivacyResponse'
+          description: ''
+  /api/profile/export/:
+    get:
+      operationId: profile_export_retrieve
+      tags:
+      - profile
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: Export JSON des données personnelles du compte.
+  /api/proposals/{id}/accept/:
+    post:
+      operationId: proposals_accept_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - proposals
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderAcceptance'
+          description: ''
+  /api/provider-profile/:
+    get:
+      operationId: provider_profile_retrieve
+      tags:
+      - provider-profile
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderProfile'
+          description: ''
+    patch:
+      operationId: provider_profile_partial_update
+      tags:
+      - provider-profile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProviderProfile'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedProviderProfile'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedProviderProfile'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderProfile'
+          description: ''
+  /api/providers/:
+    get:
+      operationId: providers_list
+      tags:
+      - providers
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProviderSearch'
+          description: ''
+  /api/reports/:
+    get:
+      operationId: reports_list
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserReport'
+          description: ''
+    post:
+      operationId: reports_create
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserReport'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserReport'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserReport'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserReport'
+          description: ''
+  /api/requests/:
+    get:
+      operationId: requests_list
+      tags:
+      - requests
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceRequest'
+          description: ''
+    post:
+      operationId: requests_create
+      tags:
+      - requests
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ServiceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ServiceRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequest'
+          description: ''
+  /api/requests/{request_id}/proposals/:
+    get:
+      operationId: requests_proposals_list
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - requests
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Proposal'
+          description: ''
+    post:
+      operationId: requests_proposals_create
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - requests
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Proposal'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Proposal'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Proposal'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+          description: ''
 components:
+  schemas:
+    Category:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+      required:
+      - id
+      - name
+      - slug
+    Conversation:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        request_id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_title:
+          type: string
+          readOnly: true
+        public_area:
+          type: string
+          readOnly: true
+        counterpart_name:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - counterpart_name
+      - created_at
+      - id
+      - public_area
+      - request_id
+      - request_title
+    DisputeCreate:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+      required:
+      - reason
+    DisputeCreateResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+      required:
+      - id
+      - status
+    DisputeResolution:
+      type: object
+      properties:
+        resolution:
+          $ref: '#/components/schemas/ResolutionEnum'
+        reason:
+          type: string
+          maxLength: 1000
+        refund_xof:
+          type: integer
+          minimum: 1
+      required:
+      - reason
+      - resolution
+    DisputeResolutionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+        resolution:
+          type: string
+        order_status:
+          type: string
+      required:
+      - id
+      - order_status
+      - resolution
+      - status
+    KindEnum:
+      enum:
+      - text
+      - payment_link
+      - system
+      type: string
+      description: |-
+        * `text` - Message
+        * `payment_link` - Lien de paiement
+        * `system` - Information ToutPrès
+    Message:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        body:
+          type: string
+          maxLength: 2000
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          readOnly: true
+        metadata:
+          readOnly: true
+        sender_name:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - body
+      - created_at
+      - id
+      - kind
+      - metadata
+      - sender_name
+    MockPayoutResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+        attempts:
+          type: integer
+      required:
+      - attempts
+      - id
+      - status
+    MockPayoutResult:
+      type: object
+      properties:
+        succeeded:
+          type: boolean
+        error:
+          type: string
+          maxLength: 240
+      required:
+      - succeeded
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_id:
+          type: string
+          format: uuid
+          readOnly: true
+        request_title:
+          type: string
+          readOnly: true
+        amount_xof:
+          type: integer
+          readOnly: true
+        commission_xof:
+          type: integer
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/OrderStatusEnum'
+          readOnly: true
+        held_balance_xof:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount_xof
+      - commission_xof
+      - created_at
+      - held_balance_xof
+      - id
+      - request_id
+      - request_title
+      - status
+      - updated_at
+    OrderAcceptance:
+      type: object
+      properties:
+        proposal:
+          $ref: '#/components/schemas/Proposal'
+        order:
+          $ref: '#/components/schemas/Order'
+      required:
+      - order
+      - proposal
+    OrderConfirmationResponse:
+      type: object
+      properties:
+        order:
+          $ref: '#/components/schemas/Order'
+        released:
+          type: boolean
+      required:
+      - order
+      - released
+    OrderStatusEnum:
+      enum:
+      - awaiting_payment
+      - paid_held
+      - service_confirmed
+      - payout_pending
+      - payout_failed
+      - payout_sent
+      - disputed
+      - partially_refunded
+      - refunded
+      - cancelled
+      type: string
+      description: |-
+        * `awaiting_payment` - Paiement en attente
+        * `paid_held` - Paiement sécurisé
+        * `service_confirmed` - Prestation confirmée
+        * `payout_pending` - Reversement en attente
+        * `payout_failed` - Reversement échoué
+        * `payout_sent` - Reversement effectué
+        * `disputed` - En litige
+        * `partially_refunded` - Partiellement remboursée
+        * `refunded` - Remboursée
+        * `cancelled` - Annulée
+    PatchedProviderProfile:
+      type: object
+      properties:
+        display_name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        public_area:
+          type: string
+          maxLength: 120
+        categories:
+          type: array
+          items:
+            type: integer
+        verification_status:
+          allOf:
+          - $ref: '#/components/schemas/VerificationStatusEnum'
+          readOnly: true
+    PaymentAttemptResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        amount_xof:
+          type: integer
+        expires_at:
+          type: string
+          format: date-time
+        checkout_url:
+          type: string
+      required:
+      - amount_xof
+      - checkout_url
+      - expires_at
+      - id
+      - status
+    PaymentSimulationResponse:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+      - status
+    PaymentWebhook:
+      type: object
+      properties:
+        event_id:
+          type: string
+          maxLength: 128
+        provider_reference:
+          type: string
+          format: uuid
+        amount_xof:
+          type: integer
+          minimum: 1
+      required:
+      - amount_xof
+      - event_id
+      - provider_reference
+    PaymentWebhookResponse:
+      type: object
+      properties:
+        processed:
+          type: boolean
+      required:
+      - processed
+    PrivacyDeletion:
+      type: object
+      properties:
+        confirm:
+          type: boolean
+      required:
+      - confirm
+    PrivacyResponse:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    Proposal:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        message:
+          type: string
+          maxLength: 1000
+        price_xof:
+          type: integer
+          minimum: 1
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ProposalStatusEnum'
+          readOnly: true
+        provider_name:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - message
+      - price_xof
+      - provider_name
+      - status
+    ProposalStatusEnum:
+      enum:
+      - pending
+      - accepted
+      - rejected
+      type: string
+      description: |-
+        * `pending` - En attente
+        * `accepted` - Acceptée
+        * `rejected` - Refusée
+    ProviderProfile:
+      type: object
+      properties:
+        display_name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        public_area:
+          type: string
+          maxLength: 120
+        categories:
+          type: array
+          items:
+            type: integer
+        verification_status:
+          allOf:
+          - $ref: '#/components/schemas/VerificationStatusEnum'
+          readOnly: true
+      required:
+      - display_name
+      - verification_status
+    ProviderSearch:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        display_name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        public_area:
+          type: string
+          maxLength: 120
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+          readOnly: true
+        distance_km:
+          type: integer
+          nullable: true
+          readOnly: true
+        rating_average:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        rating_count:
+          type: integer
+          readOnly: true
+      required:
+      - categories
+      - display_name
+      - distance_km
+      - id
+      - rating_average
+      - rating_count
+    Register:
+      type: object
+      properties:
+        phone_number:
+          type: string
+          maxLength: 12
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+      required:
+      - phone_number
+      - role
+    ResolutionEnum:
+      enum:
+      - release
+      - refund
+      - split
+      type: string
+      description: |-
+        * `release` - release
+        * `refund` - refund
+        * `split` - split
+    Review:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        rating:
+          type: integer
+          readOnly: true
+        comment:
+          type: string
+          readOnly: true
+        author_name:
+          type: string
+          readOnly: true
+        is_mine:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - author_name
+      - comment
+      - created_at
+      - id
+      - is_mine
+      - rating
+    ReviewCreate:
+      type: object
+      properties:
+        rating:
+          type: integer
+          maximum: 5
+          minimum: 1
+        comment:
+          type: string
+          maxLength: 1000
+      required:
+      - rating
+    RoleEnum:
+      enum:
+      - client
+      - provider
+      type: string
+      description: |-
+        * `client` - Client
+        * `provider` - Prestataire
+    ServiceRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        category:
+          type: integer
+        title:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        public_area:
+          type: string
+          maxLength: 120
+        latitude:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+          writeOnly: true
+        longitude:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+          writeOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ServiceRequestStatusEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - category
+      - created_at
+      - description
+      - id
+      - public_area
+      - status
+      - title
+    ServiceRequestStatusEnum:
+      enum:
+      - open
+      - accepted
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `open` - Ouverte
+        * `accepted` - Acceptée
+        * `completed` - Terminée
+        * `cancelled` - Annulée
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        phone_number:
+          type: string
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        is_phone_verified:
+          type: boolean
+          readOnly: true
+      required:
+      - id
+      - is_phone_verified
+      - phone_number
+      - role
+    UserReport:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        reported_user:
+          type: integer
+        service_request:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          maxLength: 80
+        details:
+          type: string
+          maxLength: 1000
+        status:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - reason
+      - status
+    VerificationStatusEnum:
+      enum:
+      - pending
+      - verified
+      - suspended
+      type: string
+      description: |-
+        * `pending` - En attente
+        * `verified` - Vérifié
+        * `suspended` - Suspendu
+    VerifyCode:
+      type: object
+      properties:
+        phone_number:
+          type: string
+          maxLength: 12
+        code:
+          type: string
+          pattern: ^\d{6}$
+      required:
+      - code
+      - phone_number
   securitySchemes:
-    bearerAuth:
+    jwtAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-security:
-  - bearerAuth: []

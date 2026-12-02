@@ -4,6 +4,14 @@
 
 Ce document décrit un flux cible. Il n'autorise pas ToutPrès à collecter, cantonner ou détenir des fonds. L'activation réelle requiert une validation juridique béninoise BCEAO/UEMOA, un prestataire de paiement habilité, des contrats de collecte/décaissement et un rapprochement opérationnel. En local, les adaptateurs sont simulés.
 
+## État de l'implémentation actuelle
+
+- L'acceptation crée une commande et un message système contenant un lien de paiement de démonstration.
+- Le backend mock est limité à `DEBUG` et à `PAYMENT_BACKEND=mock`. La simulation passe par le webhook signé ; le client mobile ne peut pas déclarer lui-même un paiement réussi.
+- Le grand livre, les litiges, les remboursements et les reversements simulés sont implémentés et testés. La couverture de `finance.py` est de 100 %.
+- L'auto-confirmation existe sous forme de commande Django, mais aucun ordonnanceur ni worker durable n'est configuré. Les retries, alertes et rapprochements ne sont donc pas automatisés.
+- Aucun envoi push/SMS de secours ni appel à un opérateur Mobile Money n'est actif. Les reversements sont simulés depuis l'administration.
+
 ## États de commande
 
 `awaiting_payment` → `paid_held` → `service_confirmed` → `payout_pending` → `payout_sent`

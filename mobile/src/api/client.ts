@@ -16,12 +16,80 @@ const providerSchema = z.object({
   public_area: z.string(),
   categories: z.array(categorySchema),
   distance_km: z.number().nullable(),
+  rating_average: z.number().nullable(),
+  rating_count: z.number().int(),
 });
 
 const requestResponseSchema = z.object({
   id: z.string().uuid(),
   title: z.string(),
   status: z.string(),
+});
+
+const serviceRequestSchema = z.object({
+  id: z.string().uuid(),
+  category: z.number(),
+  title: z.string(),
+  description: z.string(),
+  public_area: z.string(),
+  status: z.string(),
+  created_at: z.string(),
+});
+
+const proposalSchema = z.object({
+  id: z.number(),
+  message: z.string(),
+  price_xof: z.number().int(),
+  status: z.string(),
+  provider_name: z.string(),
+  created_at: z.string(),
+});
+
+const orderSchema = z.object({
+  id: z.string().uuid(),
+  request_id: z.string().uuid(),
+  request_title: z.string(),
+  amount_xof: z.number().int(),
+  commission_xof: z.number().int(),
+  status: z.string(),
+  held_balance_xof: z.number().int(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+const conversationSchema = z.object({
+  id: z.number(),
+  request_id: z.string().uuid(),
+  request_title: z.string(),
+  public_area: z.string(),
+  counterpart_name: z.string(),
+  created_at: z.string(),
+});
+
+const messageSchema = z.object({
+  id: z.number(),
+  body: z.string(),
+  kind: z.enum(["text", "payment_link", "system"]),
+  metadata: z.record(z.string(), z.unknown()),
+  sender_name: z.string(),
+  created_at: z.string(),
+});
+
+const providerProfileSchema = z.object({
+  display_name: z.string(),
+  description: z.string(),
+  public_area: z.string(),
+  categories: z.array(z.number()),
+  verification_status: z.enum(["pending", "verified", "suspended"]),
+});
+
+const reviewSchema = z.object({
+  id: z.number(),
+  rating: z.number().int(),
+  comment: z.string(),
+  author_name: z.string(),
+  is_mine: z.boolean(),
+  created_at: z.string(),
 });
 
 export const verifiedSessionSchema = z.object({
@@ -37,6 +105,13 @@ export const verifiedSessionSchema = z.object({
 export type Category = z.infer<typeof categorySchema>;
 export type Provider = z.infer<typeof providerSchema>;
 export type VerifiedSession = z.infer<typeof verifiedSessionSchema>;
+export type ServiceRequest = z.infer<typeof serviceRequestSchema>;
+export type Proposal = z.infer<typeof proposalSchema>;
+export type Order = z.infer<typeof orderSchema>;
+export type Conversation = z.infer<typeof conversationSchema>;
+export type Message = z.infer<typeof messageSchema>;
+export type ProviderProfile = z.infer<typeof providerProfileSchema>;
+export type Review = z.infer<typeof reviewSchema>;
 
 async function requestJson<T>(
   path: string,
@@ -112,4 +187,220 @@ export function createServiceRequest(
       public_area: input.publicArea,
     }),
   });
+}
+
+export function fetchServiceRequests(accessToken: string) {
+  return requestJson("/requests/", z.array(serviceRequestSchema), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function fetchProposals(requestId: string, accessToken: string) {
+  return requestJson(
+    `/requests/${encodeURIComponent(requestId)}/proposals/`,
+    z.array(proposalSchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+}
+
+export function sendProposal(
+  requestId: string,
+  input: { message: string; price_xof: number },
+  accessToken: string,
+) {
+  return requestJson(
+    `/requests/${encodeURIComponent(requestId)}/proposals/`,
+    proposalSchema,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function acceptProposal(proposalId: number, accessToken: string) {
+  return requestJson(
+    `/proposals/${proposalId}/accept/`,
+    z.object({ proposal: proposalSchema, order: orderSchema }),
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+}
+
+export function fetchOrders(accessToken: string) {
+  return requestJson("/orders/", z.array(orderSchema), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function startPayment(orderId: string, accessToken: string) {
+  return requestJson(
+    `/orders/${encodeURIComponent(orderId)}/payment-attempts/`,
+    z.object({
+      id: z.string().uuid(),
+      status: z.string(),
+      amount_xof: z.number().int(),
+      expires_at: z.string(),
+      checkout_url: z.string(),
+    }),
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+}
+
+export function simulatePaymentSuccess(attemptId: string, accessToken: string) {
+  return requestJson(
+    `/payment-attempts/${encodeURIComponent(attemptId)}/simulate-success/`,
+    z.object({ status: z.string() }),
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+}
+
+export function confirmOrder(orderId: string, accessToken: string) {
+  return requestJson(
+    `/orders/${encodeURIComponent(orderId)}/confirm/`,
+    z.object({ order: orderSchema, released: z.boolean() }),
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+}
+
+export function cancelOrder(orderId: string, accessToken: string) {
+  return requestJson(
+    `/orders/${encodeURIComponent(orderId)}/cancel/`,
+    orderSchema,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+}
+
+export function openOrderDispute(
+  orderId: string,
+  reason: string,
+  accessToken: string,
+) {
+  return requestJson(
+    `/orders/${encodeURIComponent(orderId)}/disputes/`,
+    z.object({ id: z.number(), status: z.string() }),
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ reason }),
+    },
+  );
+}
+
+export function fetchConversations(accessToken: string) {
+  return requestJson("/conversations/", z.array(conversationSchema), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function fetchMessages(conversationId: number, accessToken: string) {
+  return requestJson(
+    `/conversations/${conversationId}/messages/`,
+    z.array(messageSchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+}
+
+export function sendMessage(
+  conversationId: number,
+  body: string,
+  accessToken: string,
+) {
+  return requestJson(
+    `/conversations/${conversationId}/messages/`,
+    messageSchema,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ body }),
+    },
+  );
+}
+
+export function fetchProviderProfile(accessToken: string) {
+  return requestJson("/provider-profile/", providerProfileSchema, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function updateProviderProfile(
+  input: Pick<ProviderProfile, "display_name" | "description" | "public_area">,
+  accessToken: string,
+) {
+  return requestJson("/provider-profile/", providerProfileSchema, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+}
+
+export function exportOwnData(accessToken: string) {
+  return requestJson("/profile/export/", z.record(z.string(), z.unknown()), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+}
+
+export function requestAccountDeletion(accessToken: string) {
+  return requestJson("/profile/deletion/", z.object({ detail: z.string() }), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ confirm: true }),
+  });
+}
+
+export function createReview(
+  orderId: string,
+  input: { rating: number; comment: string },
+  accessToken: string,
+) {
+  return requestJson(
+    `/orders/${encodeURIComponent(orderId)}/reviews/`,
+    reviewSchema,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function fetchReviews(orderId: string, accessToken: string) {
+  return requestJson(
+    `/orders/${encodeURIComponent(orderId)}/reviews/`,
+    z.array(reviewSchema),
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
 }

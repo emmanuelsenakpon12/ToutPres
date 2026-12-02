@@ -47,6 +47,13 @@ export default function RootLayout() {
           }}
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="requests/index" options={{ title: "Demandes" }} />
+          <Stack.Screen name="orders/index" options={{ title: "Commandes" }} />
+          <Stack.Screen
+            name="conversations/index"
+            options={{ title: "Messages" }}
+          />
+          <Stack.Screen name="profile" options={{ title: "Mon profil" }} />
           <Stack.Screen
             name="requests/new"
             options={{ title: "Nouvelle demande" }}

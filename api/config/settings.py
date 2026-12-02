@@ -5,7 +5,10 @@ from pathlib import Path
 import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "unsafe-local-development-key")
+SECRET_KEY = os.environ.get(
+    "DJANGO_SECRET_KEY",
+    "unsafe-local-development-key-not-for-production-12345",
+)
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost").split(",")
 
@@ -102,6 +105,15 @@ OTP_EXPIRY_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
 FREE_RESPONSES_PER_MONTH = int(os.environ.get("FREE_RESPONSES_PER_MONTH", "4"))
 SMS_BACKEND = os.environ.get("SMS_BACKEND", "console")
+PAYMENT_BACKEND = os.environ.get("PAYMENT_BACKEND", "mock")
+PAYMENT_WEBHOOK_SECRET = os.environ.get(
+    "PAYMENT_WEBHOOK_SECRET",
+    "local-only-mock-webhook-key-change-me",
+)
+PLATFORM_COMMISSION_PERCENT = int(os.environ.get("PLATFORM_COMMISSION_PERCENT", "10"))
+CLIENT_CANCELLATION_FEE_PERCENT = int(os.environ.get("CLIENT_CANCELLATION_FEE_PERCENT", "10"))
+PAYMENT_LINK_EXPIRY_MINUTES = int(os.environ.get("PAYMENT_LINK_EXPIRY_MINUTES", "60"))
+AUTO_CONFIRMATION_HOURS = int(os.environ.get("AUTO_CONFIRMATION_HOURS", "72"))
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",

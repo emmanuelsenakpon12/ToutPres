@@ -27,7 +27,7 @@ jobs:
         working-directory: api
     env:
       DATABASE_URL: postgis://toutpres:local-only-change-me@localhost:5432/toutpres
-      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_SECRET_KEY: ci-only-not-a-secret-key-long-enough-123456
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
       SMS_BACKEND: console
