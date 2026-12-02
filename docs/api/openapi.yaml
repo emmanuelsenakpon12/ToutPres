@@ -1,0 +1,69 @@
+openapi: 3.0.3
+info:
+  title: ToutPrès API
+  version: 0.1.0
+  description: Contrat cible du MVP. Les opérations financières réelles restent désactivées tant que la conformité n'est pas validée.
+servers:
+  - url: /api
+paths:
+  /auth/register/:
+    post:
+      summary: Créer un compte et demander un code de vérification
+      responses:
+        "202": { description: Code demandé si la requête est recevable }
+  /auth/verify/:
+    post:
+      summary: Vérifier un code à usage unique et ouvrir une session
+      responses:
+        "200": { description: Jetons JWT émis }
+  /auth/token/refresh/:
+    post:
+      summary: Renouveler un jeton JWT
+      responses:
+        "200": { description: Jeton renouvelé }
+  /profile/:
+    get: { summary: Lire son profil, responses: { "200": { description: Profil courant } } }
+    patch: { summary: Mettre à jour son profil, responses: { "200": { description: Profil mis à jour } } }
+  /categories/:
+    get: { summary: Lister les catégories actives, responses: { "200": { description: Catégories } } }
+  /providers/:
+    get: { summary: Rechercher des prestataires vérifiés par catégorie et rayon, responses: { "200": { description: Résultats avec localisation approximative } } }
+  /requests/:
+    get: { summary: Lister ses demandes ou les demandes ouvertes pour un prestataire vérifié, responses: { "200": { description: Demandes visibles par l'utilisateur sans coordonnées privées } } }
+    post: { summary: Publier une demande, responses: { "201": { description: Demande créée } } }
+  /requests/{id}/:
+    get: { summary: Lire une demande autorisée, responses: { "200": { description: Demande } } }
+  /requests/{id}/proposals/:
+    get: { summary: Lister les propositions visibles sur une demande, responses: { "200": { description: Propositions de la demande ou réponse du prestataire courant } } }
+    post: { summary: Répondre à une demande ouverte avec un prix entier en FCFA, responses: { "201": { description: Proposition créée }, "403": { description: Prestataire non vérifié ou quota mensuel atteint } } }
+  /proposals/{id}/accept/:
+    post: { summary: Accepter une proposition et ouvrir une conversation, responses: { "200": { description: Proposition acceptée }, "409": { description: Demande déjà clôturée } } }
+  /conversations/:
+    get: { summary: Lister ses conversations, responses: { "200": { description: Conversations autorisées } } }
+  /conversations/{id}/messages/:
+    get: { summary: Lire les messages autorisés, responses: { "200": { description: Messages } } }
+    post: { summary: Envoyer un message, responses: { "201": { description: Message créé } } }
+  /orders/{id}/:
+    get: { summary: Lire une commande à laquelle on participe, responses: { "200": { description: Commande et statut financier serveur } } }
+  /orders/{id}/payment-link/:
+    post: { summary: Créer ou récupérer un lien de paiement mock, responses: { "202": { description: Instructions de paiement simulées } } }
+  /payments/webhook/{provider}/:
+    post: { summary: Recevoir un webhook fournisseur, responses: { "200": { description: Événement accepté ou doublon idempotent } } }
+  /orders/{id}/confirm-service/:
+    post: { summary: Confirmer la fin d'une prestation, responses: { "200": { description: Confirmation enregistrée } } }
+  /orders/{id}/disputes/:
+    post: { summary: Ouvrir un litige avant libération, responses: { "201": { description: Litige créé et fonds bloqués } } }
+  /reviews/:
+    post: { summary: Publier un avis après libération, responses: { "201": { description: Avis publié } } }
+  /me/export/:
+    post: { summary: Demander un export de ses données personnelles, responses: { "202": { description: Export demandé } } }
+  /me/deletion/:
+    post: { summary: Demander la suppression de son compte, responses: { "202": { description: Demande de suppression reçue } } }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  - bearerAuth: []

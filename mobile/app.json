@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "ToutPrès",
+    "slug": "toutpres",
+    "scheme": "toutpres",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "plugins": ["expo-router", "expo-notifications", "expo-secure-store"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "bj.toutpres.mobile"
+    },
+    "android": {
+      "package": "bj.toutpres.mobile",
+      "predictiveBackGestureEnabled": false
+    }
+  }
+}
