@@ -11,8 +11,12 @@ import {
   Zap,
 } from "lucide-react-native";
 import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import heroPhoto from "../assets/hero-photo.jpg";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMemo, useState } from "react";
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,6 +41,8 @@ const categories = [
 ];
 
 export default function HomeScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>();
   const providersQuery = useQuery({
@@ -59,17 +65,27 @@ export default function HomeScreen() {
       keyboardShouldPersistTaps="handled"
       accessibilityLabel="Accueil ToutPrès"
     >
-      <View style={styles.top}>
+      <View
+        style={[styles.top, { paddingTop: insets.top + tokens.spacing[3] }]}
+      >
         <Text style={styles.brand}>ToutPrès</Text>
         <View style={styles.locationPill}>
-          <MapPin color={tokens.color.text.secondary} size={14} />
+          <MapPin color={tokens.color.text.inverse} size={14} />
           <Text style={styles.location}>Bénin · Zone à préciser</Text>
         </View>
       </View>
 
       <View style={styles.hero}>
-        <Text style={styles.greeting}>Bonjour, bienvenue</Text>
-        <Text style={styles.title}>De quel service avez-vous besoin ?</Text>
+        <Image
+          source={heroPhoto}
+          resizeMode="cover"
+          accessibilityLabel="Un client consulte son téléphone pendant qu’un prestataire attend à côté"
+          style={styles.heroImage}
+        />
+        <View style={styles.heroText}>
+          <Text style={styles.greeting}>Bonjour, bienvenue</Text>
+          <Text style={styles.title}>De quel service avez-vous besoin ?</Text>
+        </View>
       </View>
 
       <View style={styles.searchBox}>
@@ -151,7 +167,16 @@ export default function HomeScreen() {
           </Text>
         ) : providersQuery.data?.length ? (
           providersQuery.data.map((provider) => (
-            <View key={provider.id} style={styles.providerRow}>
+            <Pressable
+              key={provider.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Voir la fiche de ${provider.display_name}`}
+              onPress={() => router.push(`/providers/${provider.id}`)}
+              style={({ pressed }) => [
+                styles.providerRow,
+                pressed && styles.pressed,
+              ]}
+            >
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>
                   {provider.display_name.charAt(0).toLocaleUpperCase("fr")}
@@ -191,7 +216,7 @@ export default function HomeScreen() {
                   </Text>
                 </View>
               </View>
-            </View>
+            </Pressable>
           ))
         ) : (
           <Text style={styles.nearbyCopy}>
@@ -243,13 +268,19 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.color.surface.canvas,
   },
   top: {
+    // Bandeau pleine largeur, annulant la marge du conteneur pour toucher les bords.
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     gap: tokens.spacing[2],
+    backgroundColor: tokens.color.brand.navy,
+    marginHorizontal: -tokens.spacing[6],
+    marginTop: -tokens.spacing[8],
+    paddingHorizontal: tokens.spacing[6],
+    paddingBottom: tokens.spacing[4],
   },
   brand: {
-    color: tokens.color.brand.navy,
+    color: tokens.color.text.inverse,
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.heading,
     fontWeight: "800",
@@ -258,29 +289,46 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.spacing[1],
-    backgroundColor: tokens.color.surface.primary,
+    backgroundColor: "rgba(255, 255, 255, 0.14)",
     borderRadius: tokens.radius.pill,
-    borderWidth: 1,
-    borderColor: tokens.color.border.default,
     paddingHorizontal: tokens.spacing[3],
     paddingVertical: tokens.spacing[1],
   },
   location: {
-    color: tokens.color.text.secondary,
+    color: tokens.color.text.inverse,
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.small,
   },
   hero: {
-    gap: tokens.spacing[1],
+    height: 230,
+    borderRadius: tokens.radius.large,
+    overflow: "hidden",
     marginTop: tokens.spacing[2],
+    backgroundColor: tokens.color.brand.navy,
+  },
+  heroImage: {
+    ...StyleSheet.absoluteFill,
+    width: "100%",
+    height: "100%",
+  },
+  // Superposition bleu marine seulement sous le texte, pour garder les visages visibles.
+  heroText: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    gap: tokens.spacing[1],
+    padding: tokens.spacing[4],
+    paddingTop: tokens.spacing[6],
+    backgroundColor: "rgba(11, 45, 91, 0.72)",
   },
   greeting: {
-    color: tokens.color.text.secondary,
+    color: "#E2E8F0",
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.body,
   },
   title: {
-    color: tokens.color.text.primary,
+    color: tokens.color.text.inverse,
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.title,
     fontWeight: "800",
@@ -328,7 +376,13 @@ const styles = StyleSheet.create({
     gap: tokens.spacing[3],
   },
   categoryCard: {
+    // Fond blanc plein et ombre pour que les boutons se détachent du fond.
     width: "48%",
+    shadowColor: "#0B2D5B",
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
     minHeight: tokens.layout.categoryCardMinHeight,
     alignItems: "center",
     justifyContent: "center",
@@ -347,7 +401,7 @@ const styles = StyleSheet.create({
     width: tokens.touchTarget.minimum,
     height: tokens.touchTarget.minimum,
     borderRadius: tokens.radius.pill,
-    backgroundColor: tokens.color.surface.canvas,
+    backgroundColor: "rgba(11, 45, 91, 0.08)",
     alignItems: "center",
     justifyContent: "center",
   },

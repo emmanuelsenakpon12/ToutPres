@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.gis.geos import Point
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Avg, Q
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
@@ -24,10 +24,16 @@ from .models import (
     Review,
     ServiceRequest,
     UserReport,
+    build_account_key,
 )
 from .sms import generate_otp, send_otp
 
 User = get_user_model()
+COMPLETED_ORDER_STATUSES = [
+    Order.Status.SERVICE_CONFIRMED,
+    Order.Status.PAYOUT_PENDING,
+    Order.Status.PAYOUT_SENT,
+]
 PHONE_PATTERN = re.compile(r"^\+229\d{8}$")
 
 
@@ -43,24 +49,23 @@ class RegisterSerializer(serializers.Serializer):
     def create(self, validated_data):
         phone_number = validated_data["phone_number"]
         role = validated_data["role"]
+        # Un même numéro peut avoir un compte client et un compte prestataire.
         user, created = User.objects.get_or_create(
-            phone_number=phone_number,
-            defaults={"role": role, "is_active": False},
+            account_key=build_account_key(phone_number, role),
+            defaults={"phone_number": phone_number, "role": role, "is_active": False},
         )
-        if not created and user.role != role:
-            raise serializers.ValidationError(
-                {"role": "Ce numéro est déjà associé à un autre type de compte."}
-            )
         if created and role == User.Role.PROVIDER:
             ProviderProfile.objects.create(user=user, display_name="Prestataire")
         code = generate_otp()
         OneTimeCode.objects.filter(
             phone_number=phone_number,
+            role=role,
             purpose="login",
             consumed_at__isnull=True,
         ).update(consumed_at=timezone.now())
         OneTimeCode.objects.create(
             phone_number=phone_number,
+            role=role,
             code_hash=make_password(code),
             purpose="login",
             expires_at=timezone.now() + timedelta(seconds=settings.OTP_EXPIRY_SECONDS),
@@ -71,6 +76,7 @@ class RegisterSerializer(serializers.Serializer):
 
 class VerifyCodeSerializer(serializers.Serializer):
     phone_number = serializers.CharField(max_length=12)
+    role = serializers.ChoiceField(choices=User.Role.choices)
     code = serializers.RegexField(r"^\d{6}$")
 
     def validate(self, attrs):
@@ -82,7 +88,11 @@ class VerifyCodeSerializer(serializers.Serializer):
         with transaction.atomic():
             challenge = (
                 OneTimeCode.objects.select_for_update()
-                .filter(phone_number=attrs["phone_number"], purpose="login")
+                .filter(
+                    phone_number=attrs["phone_number"],
+                    role=attrs["role"],
+                    purpose="login",
+                )
                 .order_by("-created_at")
                 .first()
             )
@@ -96,7 +106,9 @@ class VerifyCodeSerializer(serializers.Serializer):
                 else:
                     challenge.consumed_at = timezone.now()
                     challenge.save(update_fields=["consumed_at"])
-                    user = User.objects.filter(phone_number=attrs["phone_number"]).first()
+                    user = User.objects.filter(
+                        account_key=build_account_key(attrs["phone_number"], attrs["role"])
+                    ).first()
                     if user is None:
                         error = serializers.ValidationError({"code": "Code invalide ou expiré."})
                     else:
@@ -480,6 +492,67 @@ class ReviewSerializer(serializers.ModelSerializer):
     def get_is_mine(self, obj) -> bool:
         request = self.context.get("request")
         return bool(request and request.user.is_authenticated and obj.author_id == request.user.pk)
+
+
+class ProviderDetailSerializer(serializers.ModelSerializer):
+    """Fiche publique d'un prestataire vérifié : aucune donnée de contact ni position précise."""
+
+    categories = CategorySerializer(many=True, read_only=True)
+    rating_average = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
+    completed_jobs_count = serializers.SerializerMethodField()
+    realisations = serializers.SerializerMethodField()
+    reviews = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProviderProfile
+        fields = [
+            "id",
+            "display_name",
+            "description",
+            "public_area",
+            "categories",
+            "rating_average",
+            "rating_count",
+            "completed_jobs_count",
+            "realisations",
+            "reviews",
+        ]
+        read_only_fields = fields
+
+    def _received_reviews(self, obj):
+        return Review.objects.filter(recipient=obj.user).order_by("-created_at")
+
+    def get_rating_average(self, obj) -> float | None:
+        average = self._received_reviews(obj).aggregate(value=Avg("rating"))["value"]
+        return round(average, 1) if average is not None else None
+
+    def get_rating_count(self, obj) -> int:
+        return self._received_reviews(obj).count()
+
+    def _completed_orders(self, obj):
+        return (
+            Order.objects.filter(provider=obj.user, status__in=COMPLETED_ORDER_STATUSES)
+            .select_related("request__category")
+            .order_by("-service_confirmed_at", "-updated_at")
+        )
+
+    def get_completed_jobs_count(self, obj) -> int:
+        return self._completed_orders(obj).count()
+
+    def get_realisations(self, obj) -> list[dict]:
+        # Catégorie et date uniquement : ni titre de demande, ni client, ni adresse.
+        return [
+            {
+                "category": order.request.category.name,
+                "completed_at": order.service_confirmed_at or order.updated_at,
+            }
+            for order in self._completed_orders(obj)[:20]
+        ]
+
+    def get_reviews(self, obj) -> list[dict]:
+        reviews = self._received_reviews(obj).select_related("author__provider_profile")[:20]
+        return ReviewSerializer(reviews, many=True, context=self.context).data
 
 
 class UserReportSerializer(serializers.ModelSerializer):

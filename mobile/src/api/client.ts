@@ -92,6 +92,23 @@ const reviewSchema = z.object({
   created_at: z.string(),
 });
 
+const providerDetailSchema = z.object({
+  id: z.number(),
+  display_name: z.string(),
+  description: z.string(),
+  public_area: z.string(),
+  categories: z.array(categorySchema),
+  rating_average: z.number().nullable(),
+  rating_count: z.number().int(),
+  completed_jobs_count: z.number().int(),
+  realisations: z.array(
+    z.object({ category: z.string(), completed_at: z.string() }),
+  ),
+  reviews: z.array(reviewSchema),
+});
+
+export type ProviderDetail = z.infer<typeof providerDetailSchema>;
+
 export const verifiedSessionSchema = z.object({
   tokens: z.object({ access: z.string(), refresh: z.string() }),
   user: z.object({
@@ -113,6 +130,31 @@ export type Message = z.infer<typeof messageSchema>;
 export type ProviderProfile = z.infer<typeof providerProfileSchema>;
 export type Review = z.infer<typeof reviewSchema>;
 
+/**
+ * Extrait un message métier lisible d'une réponse d'erreur de l'API.
+ * Gère `{ "detail": "..." }` et les erreurs de validation `{ "champ": ["..."] }`.
+ */
+export function readBusinessMessage(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) {
+    return null;
+  }
+  if ("detail" in body && typeof body.detail === "string") {
+    return body.detail;
+  }
+  for (const value of Object.values(body)) {
+    if (typeof value === "string") {
+      return value;
+    }
+    if (Array.isArray(value) && typeof value[0] === "string") {
+      return value[0];
+    }
+  }
+  return null;
+}
+
+// Statuts dont le message renvoyé par l'API est en français et sans donnée sensible.
+const BUSINESS_ERROR_STATUSES = [400, 409, 422, 423];
+
 async function requestJson<T>(
   path: string,
   schema: z.ZodType<T>,
@@ -120,21 +162,13 @@ async function requestJson<T>(
 ): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${path}`, init);
   if (!response.ok) {
-    // Les messages métier (code incorrect, action impossible) sont en français et sans donnée sensible.
-    if ([409, 422, 423].includes(response.status)) {
-      const detail = await response
+    if (BUSINESS_ERROR_STATUSES.includes(response.status)) {
+      const message = await response
         .json()
-        .then((body: unknown) =>
-          typeof body === "object" &&
-          body !== null &&
-          "detail" in body &&
-          typeof (body as { detail: unknown }).detail === "string"
-            ? (body as { detail: string }).detail
-            : null,
-        )
+        .then(readBusinessMessage)
         .catch(() => null);
-      if (detail) {
-        throw new Error(detail);
+      if (message) {
+        throw new Error(message);
       }
     }
     throw new Error(
@@ -157,17 +191,23 @@ export async function requestVerificationCode(
   });
   if (!response.ok) {
     throw new Error(
-      "Impossible d’envoyer le code. Vérifiez le numéro et réessayez.",
+      response.status === 429
+        ? "Trop de demandes de code. Réessayez plus tard."
+        : "Impossible d’envoyer le code. Vérifiez le numéro et réessayez.",
     );
   }
   return z.object({ detail: z.string() }).parse(await response.json());
 }
 
-export function verifyCode(phoneNumber: string, code: string) {
+export function verifyCode(
+  phoneNumber: string,
+  code: string,
+  role: "client" | "provider",
+) {
   return requestJson("/auth/verify/", verifiedSessionSchema, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ phone_number: phoneNumber, code }),
+    body: JSON.stringify({ phone_number: phoneNumber, role, code }),
   });
 }
 
@@ -178,6 +218,10 @@ export function fetchCategories() {
 export function fetchProviders(category?: string) {
   const query = category ? `?category=${encodeURIComponent(category)}` : "";
   return requestJson(`/providers/${query}`, z.array(providerSchema));
+}
+
+export function fetchProviderDetail(id: number) {
+  return requestJson(`/providers/${id}/`, providerDetailSchema);
 }
 
 export type CreateRequestInput = {

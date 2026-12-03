@@ -23,6 +23,7 @@ from .views import (
     PaymentWebhookView,
     ProfileDeletionView,
     ProfileExportView,
+    ProviderDetailView,
     ProviderProfileView,
     ProviderSearchView,
     RegisterView,
@@ -42,6 +43,7 @@ urlpatterns = [
     path("profile/deletion/", ProfileDeletionView.as_view(), name="profile-deletion"),
     path("categories/", CategoryListView.as_view(), name="categories"),
     path("providers/", ProviderSearchView.as_view(), name="providers"),
+    path("providers/<int:pk>/", ProviderDetailView.as_view(), name="provider-detail"),
     path("requests/", ServiceRequestListCreateView.as_view(), name="requests"),
     path(
         "requests/<uuid:request_id>/proposals/",

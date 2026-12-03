@@ -9,13 +9,23 @@ from django.db.models import Q
 from django.utils import timezone
 
 
+def build_account_key(phone_number, role):
+    """Identifiant unique d'un compte : un même numéro peut avoir un compte par rôle."""
+    return f"{phone_number}:{role}"
+
+
 class UserManager(BaseUserManager):
     use_in_migrations = True
 
     def create_user(self, phone_number, role, password=None, **extra_fields):
         if not phone_number:
             raise ValueError("Un numéro de téléphone est requis.")
-        user = self.model(phone_number=phone_number, role=role, **extra_fields)
+        user = self.model(
+            phone_number=phone_number,
+            role=role,
+            account_key=build_account_key(phone_number, role),
+            **extra_fields,
+        )
         if password:
             user.set_password(password)
         else:
@@ -42,16 +52,23 @@ class User(AbstractUser):
         PROVIDER = "provider", "Prestataire"
 
     username = None
-    phone_number = models.CharField(max_length=12, unique=True)
+    phone_number = models.CharField(max_length=12, db_index=True)
     role = models.CharField(max_length=12, choices=Role.choices)
+    # Un compte par (numéro, rôle) : sert d'identifiant de connexion Django.
+    account_key = models.CharField(max_length=32, unique=True, editable=False)
     is_phone_verified = models.BooleanField(default=False)
     objects = UserManager()
-    USERNAME_FIELD = "phone_number"
-    REQUIRED_FIELDS = []
+    USERNAME_FIELD = "account_key"
+    REQUIRED_FIELDS = ["phone_number", "role"]
+
+    def save(self, *args, **kwargs):
+        self.account_key = build_account_key(self.phone_number, self.role)
+        super().save(*args, **kwargs)
 
 
 class OneTimeCode(models.Model):
     phone_number = models.CharField(max_length=12, db_index=True)
+    role = models.CharField(max_length=12, choices=User.Role.choices, default=User.Role.CLIENT)
     code_hash = models.CharField(max_length=128)
     purpose = models.CharField(max_length=16, default="login")
     attempts = models.PositiveSmallIntegerField(default=0)

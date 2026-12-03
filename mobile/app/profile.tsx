@@ -28,7 +28,8 @@ const profileSchema = z.object({
 });
 
 export default function ProfileScreen() {
-  const { session, isLoading, clearSession } = useSession();
+  const { session, sessions, isLoading, clearSession, switchRole } =
+    useSession();
   const router = useRouter();
   const providerProfile = useQuery({
     queryKey: ["provider-profile"],
@@ -76,6 +77,38 @@ export default function ProfileScreen() {
         <Text style={styles.body}>
           {session.user.role === "client" ? "Client" : "Prestataire"}
         </Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Changer de compte</Text>
+        <Text style={styles.body}>
+          Un même numéro peut avoir un compte client et un compte prestataire.
+          {sessions[session.user.role === "client" ? "provider" : "client"]
+            ? " Les deux comptes sont déjà ouverts sur cet appareil."
+            : " Connectez-vous à l’autre compte avec un code SMS."}
+        </Text>
+        <ActionButton
+          label={
+            session.user.role === "client"
+              ? "Passer en mode prestataire"
+              : "Passer en mode client"
+          }
+          secondary
+          onPress={async () => {
+            const otherRole =
+              session.user.role === "client" ? "provider" : "client";
+            if (await switchRole(otherRole)) {
+              return;
+            }
+            router.push({
+              pathname: "/auth",
+              params: {
+                phone: session.user.phone_number.replace("+229", ""),
+                role: otherRole,
+              },
+            });
+          }}
+        />
       </View>
 
       {session.user.role === "provider" ? (

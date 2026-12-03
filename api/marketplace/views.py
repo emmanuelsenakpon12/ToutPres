@@ -66,6 +66,7 @@ from .serializers import (
     PrivacyDeletionSerializer,
     PrivacyResponseSerializer,
     ProposalSerializer,
+    ProviderDetailSerializer,
     ProviderProfileSerializer,
     ProviderSearchSerializer,
     RegisterSerializer,
@@ -123,6 +124,16 @@ class CategoryListView(generics.ListAPIView):
     serializer_class = CategorySerializer
     permission_classes = [permissions.AllowAny]
     queryset = Category.objects.filter(is_active=True)
+
+
+class ProviderDetailView(generics.RetrieveAPIView):
+    serializer_class = ProviderDetailSerializer
+    permission_classes = [permissions.AllowAny]
+
+    def get_queryset(self):
+        return ProviderProfile.objects.filter(
+            verification_status=ProviderProfile.VerificationStatus.VERIFIED
+        ).prefetch_related("categories")
 
 
 class ProviderSearchView(generics.ListAPIView):

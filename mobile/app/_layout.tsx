@@ -59,6 +59,11 @@ export default function RootLayout() {
             options={{ title: "Nouvelle demande" }}
           />
           <Stack.Screen name="auth/index" options={{ title: "Connexion" }} />
+          <Stack.Screen name="inscription" options={{ title: "Inscription" }} />
+          <Stack.Screen
+            name="providers/[id]"
+            options={{ title: "Prestataire" }}
+          />
         </Stack>
       </QueryClientProvider>
     </SessionProvider>

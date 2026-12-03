@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.hashers import check_password
+from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -56,7 +57,7 @@ def test_valid_code_activates_user_once_and_returns_jwt(send_otp, client):
 
     response = client.post(
         "/api/auth/verify/",
-        {"phone_number": "+22912345678", "code": code},
+        {"phone_number": "+22912345678", "role": "provider", "code": code},
         format="json",
     )
 
@@ -66,7 +67,7 @@ def test_valid_code_activates_user_once_and_returns_jwt(send_otp, client):
     assert OneTimeCode.objects.get().consumed_at is not None
     replay = client.post(
         "/api/auth/verify/",
-        {"phone_number": "+22912345678", "code": code},
+        {"phone_number": "+22912345678", "role": "client", "code": code},
         format="json",
     )
     assert replay.status_code == 400
@@ -82,7 +83,7 @@ def test_expired_code_is_rejected(client):
 
     response = client.post(
         "/api/auth/verify/",
-        {"phone_number": user.phone_number, "code": "123456"},
+        {"phone_number": user.phone_number, "role": "client", "code": "123456"},
         format="json",
     )
 
@@ -102,7 +103,7 @@ def test_invalid_codes_consume_attempts_and_block_the_fifth_replay(send_otp, cli
     for _ in range(5):
         response = client.post(
             "/api/auth/verify/",
-            {"phone_number": "+22912345678", "code": invalid_code},
+            {"phone_number": "+22912345678", "role": "client", "code": invalid_code},
             format="json",
         )
         assert response.status_code == 400
@@ -111,7 +112,7 @@ def test_invalid_codes_consume_attempts_and_block_the_fifth_replay(send_otp, cli
     assert challenge.attempts == 5
     valid_replay = client.post(
         "/api/auth/verify/",
-        {"phone_number": "+22912345678", "code": valid_code},
+        {"phone_number": "+22912345678", "role": "client", "code": valid_code},
         format="json",
     )
     assert valid_replay.status_code == 400
@@ -120,3 +121,32 @@ def test_invalid_codes_consume_attempts_and_block_the_fifth_replay(send_otp, cli
 def test_profile_requires_authentication(client):
     response = client.get("/api/profile/")
     assert response.status_code == 401
+
+
+@patch("marketplace.serializers.send_otp")
+def test_same_number_can_hold_a_client_and_a_provider_account(send_otp, client):
+    cache.clear()  # limite de demandes partagée entre les tests
+    for role in ("client", "provider"):
+        response = client.post(
+            "/api/auth/register/",
+            {"phone_number": "+22912345678", "role": role},
+            format="json",
+        )
+        assert response.status_code == 202
+
+    assert User.objects.filter(phone_number="+22912345678").count() == 2
+
+    # Chaque rôle a son propre code : demander le prestataire n'invalide pas celui du client.
+    client_challenge = OneTimeCode.objects.get(phone_number="+22912345678", role="client")
+    provider_challenge = OneTimeCode.objects.get(phone_number="+22912345678", role="provider")
+    assert client_challenge.consumed_at is None
+    assert provider_challenge.consumed_at is None
+
+    provider_code = send_otp.call_args_list[-1].args[1]
+    response = client.post(
+        "/api/auth/verify/",
+        {"phone_number": "+22912345678", "role": "provider", "code": provider_code},
+        format="json",
+    )
+    assert response.status_code == 200
+    assert response.data["user"]["role"] == "provider"

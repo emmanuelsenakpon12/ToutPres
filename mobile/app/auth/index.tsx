@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { useState } from "react";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Pressable,
   ScrollView,
@@ -23,11 +23,21 @@ const codeSchema = z
 
 export default function AuthScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    phone?: string;
+    role?: string;
+    step?: string;
+  }>();
   const { saveSession } = useSession();
-  const [phone, setPhone] = useState("");
-  const [role, setRole] = useState<"client" | "provider">("client");
+  // Arrivée depuis l'inscription : le code vient d'être envoyé, on saisit directement le code.
+  const [phone, setPhone] = useState(() => params.phone ?? "");
+  const [role, setRole] = useState<"client" | "provider">(() =>
+    params.role === "provider" ? "provider" : "client",
+  );
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<"phone" | "code">("phone");
+  const [step, setStep] = useState<"phone" | "code">(() =>
+    params.step === "code" && params.phone ? "code" : "phone",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const phoneNumber = `+229${phone}`;
@@ -65,7 +75,7 @@ export default function AuthScreen() {
     setBusy(true);
     setError("");
     try {
-      const verifiedSession = await verifyCode(phoneNumber, code);
+      const verifiedSession = await verifyCode(phoneNumber, code, role);
       await saveSession(verifiedSession);
       router.replace("/");
     } catch (verificationError) {
@@ -132,6 +142,15 @@ export default function AuthScreen() {
             disabled={busy}
             onPress={sendCode}
           />
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push("/inscription")}
+            style={styles.backButton}
+          >
+            <Text style={styles.backButtonText}>
+              Pas encore de compte ? Créer un compte
+            </Text>
+          </Pressable>
         </>
       ) : (
         <>
