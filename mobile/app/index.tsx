@@ -3,12 +3,13 @@ import {
   BookOpen,
   Hammer,
   Leaf,
+  MapPin,
   Search,
+  Star,
   Truck,
   Wrench,
   Zap,
 } from "lucide-react-native";
-import { Link } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import {
@@ -20,8 +21,9 @@ import {
   View,
 } from "react-native";
 
-import { tokens } from "../src/theme/tokens";
 import { fetchProviders } from "../src/api/client";
+import { ButtonLink } from "../src/ui/Button";
+import { tokens } from "../src/theme/tokens";
 
 const categories = [
   { name: "Plomberie", slug: "plomberie", Icon: Wrench },
@@ -59,17 +61,19 @@ export default function HomeScreen() {
     >
       <View style={styles.top}>
         <Text style={styles.brand}>ToutPrès</Text>
-        <Text style={styles.location}>Bénin · Zone à préciser</Text>
+        <View style={styles.locationPill}>
+          <MapPin color={tokens.color.text.secondary} size={14} />
+          <Text style={styles.location}>Bénin · Zone à préciser</Text>
+        </View>
       </View>
 
-      <Text style={styles.greeting}>Bonjour, bienvenue</Text>
-      <Text style={styles.title}>De quel service avez-vous besoin ?</Text>
+      <View style={styles.hero}>
+        <Text style={styles.greeting}>Bonjour, bienvenue</Text>
+        <Text style={styles.title}>De quel service avez-vous besoin ?</Text>
+      </View>
 
       <View style={styles.searchBox}>
-        <Search
-          color={tokens.color.text.secondary}
-          size={tokens.icon.medium}
-        />
+        <Search color={tokens.color.text.secondary} size={tokens.icon.medium} />
         <TextInput
           accessibilityLabel="Rechercher un service"
           placeholder="Ex. plomberie, ménage"
@@ -90,29 +94,45 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.categoryGrid}>
-        {filteredCategories.map(({ name, slug, Icon }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Rechercher : ${name}`}
-            onPress={() => {
-              setSearch(name);
-              setSelectedCategory(slug);
-            }}
-            key={name}
-            style={({ pressed }) => [
-              styles.categoryCard,
-              pressed && styles.pressed,
-            ]}
-          >
-            <View style={styles.iconCircle}>
-              <Icon
-                color={tokens.color.brand.navy}
-                size={tokens.icon.medium}
-              />
-            </View>
-            <Text style={styles.categoryText}>{name}</Text>
-          </Pressable>
-        ))}
+        {filteredCategories.map(({ name, slug, Icon }) => {
+          const active = selectedCategory === slug;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Rechercher : ${name}`}
+              accessibilityState={{ selected: active }}
+              onPress={() => {
+                setSearch(name);
+                setSelectedCategory(slug);
+              }}
+              key={name}
+              style={({ pressed }) => [
+                styles.categoryCard,
+                active && styles.categoryCardActive,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View
+                style={[styles.iconCircle, active && styles.iconCircleActive]}
+              >
+                <Icon
+                  color={
+                    active ? tokens.color.text.inverse : tokens.color.brand.navy
+                  }
+                  size={tokens.icon.medium}
+                />
+              </View>
+              <Text
+                style={[
+                  styles.categoryText,
+                  active && styles.categoryTextActive,
+                ]}
+              >
+                {name}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {filteredCategories.length === 0 && (
@@ -126,24 +146,51 @@ export default function HomeScreen() {
         {providersQuery.isLoading ? (
           <Text style={styles.nearbyCopy}>Recherche des prestataires…</Text>
         ) : providersQuery.isError ? (
-          <Text accessibilityRole="alert" style={styles.nearbyCopy}>
+          <Text accessibilityRole="alert" style={styles.errorCopy}>
             {providersQuery.error.message}
           </Text>
         ) : providersQuery.data?.length ? (
           providersQuery.data.map((provider) => (
-            <View key={provider.id} style={styles.providerCard}>
-              <Text style={styles.providerName}>{provider.display_name}</Text>
-              <Text style={styles.nearbyCopy}>
-                {provider.categories
-                  .map((category) => category.name)
-                  .join(" · ")}
-              </Text>
-              <Text style={styles.providerArea}>{provider.public_area}</Text>
-              <Text style={styles.providerRating}>
-                {provider.rating_average === null
-                  ? "Pas encore d’avis"
-                  : `${provider.rating_average.toLocaleString("fr-FR")}/5 · ${provider.rating_count} avis`}
-              </Text>
+            <View key={provider.id} style={styles.providerRow}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>
+                  {provider.display_name.charAt(0).toLocaleUpperCase("fr")}
+                </Text>
+              </View>
+              <View style={styles.providerInfo}>
+                <Text style={styles.providerName}>{provider.display_name}</Text>
+                <Text style={styles.providerCategory}>
+                  {provider.categories
+                    .map((category) => category.name)
+                    .join(" · ")}
+                </Text>
+                <View style={styles.providerMeta}>
+                  <MapPin color={tokens.color.text.secondary} size={12} />
+                  <Text style={styles.providerArea}>
+                    {provider.public_area}
+                  </Text>
+                </View>
+                <View style={styles.providerMeta}>
+                  <Star
+                    color={
+                      provider.rating_average === null
+                        ? tokens.color.text.secondary
+                        : tokens.color.brand.yellow
+                    }
+                    fill={
+                      provider.rating_average === null
+                        ? "none"
+                        : tokens.color.brand.yellow
+                    }
+                    size={12}
+                  />
+                  <Text style={styles.providerRating}>
+                    {provider.rating_average === null
+                      ? "Pas encore d’avis"
+                      : `${provider.rating_average.toLocaleString("fr-FR")}/5 · ${provider.rating_count} avis`}
+                  </Text>
+                </View>
+              </View>
             </View>
           ))
         ) : (
@@ -153,82 +200,36 @@ export default function HomeScreen() {
         )}
       </View>
 
-      <Link href="/requests/new" asChild>
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.primaryButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={styles.primaryButtonText}>Publier une demande</Text>
-        </Pressable>
-      </Link>
+      <ButtonLink
+        href="/requests/new"
+        label="Publier une demande"
+        variant="primary"
+      />
 
       <View style={styles.navigation}>
-        <Link href="/requests" asChild>
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.secondaryButtonText}>Mes demandes</Text>
-          </Pressable>
-        </Link>
-        <Link href="/orders" asChild>
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.secondaryButtonText}>Mes commandes</Text>
-          </Pressable>
-        </Link>
-        <Link href="/conversations" asChild>
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.secondaryButtonText}>Messages</Text>
-          </Pressable>
-        </Link>
-        <Link href="/profile" asChild>
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.secondaryButtonText}>
-              Mon profil et mes données
-            </Text>
-          </Pressable>
-        </Link>
+        <ButtonLink
+          href="/requests"
+          label="Mes demandes"
+          style={styles.navItem}
+        />
+        <ButtonLink
+          href="/orders"
+          label="Mes commandes"
+          style={styles.navItem}
+        />
+        <ButtonLink
+          href="/conversations"
+          label="Messages"
+          style={styles.navItem}
+        />
+        <ButtonLink href="/profile" label="Mon profil" style={styles.navItem} />
       </View>
 
       <Text style={styles.trustNote}>
         Des services proches, des échanges en toute confiance.
       </Text>
 
-      <Link href="/auth" asChild>
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.secondaryButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={styles.secondaryButtonText}>Se connecter</Text>
-        </Pressable>
-      </Link>
+      <ButtonLink href="/auth" label="Se connecter" />
     </ScrollView>
   );
 }
@@ -239,56 +240,50 @@ const styles = StyleSheet.create({
     padding: tokens.spacing[6],
     paddingTop: tokens.spacing[8],
     gap: tokens.spacing[4],
-  },
-  providerCard: {
-    borderTopWidth: 1,
-    borderTopColor: tokens.color.border.default,
-    paddingTop: tokens.spacing[3],
-    gap: tokens.spacing[1],
-  },
-  providerName: {
-    color: tokens.color.text.primary,
-    fontFamily: tokens.typography.family,
-    fontSize: tokens.typography.size.body,
-    fontWeight: "700",
-  },
-  providerArea: {
-    color: tokens.color.text.secondary,
-    fontFamily: tokens.typography.family,
-    fontSize: tokens.typography.size.small,
-  },
-  providerRating: {
-    color: tokens.color.status.info,
-    fontFamily: tokens.typography.family,
-    fontSize: tokens.typography.size.small,
+    backgroundColor: tokens.color.surface.canvas,
   },
   top: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: tokens.spacing[2],
   },
   brand: {
     color: tokens.color.brand.navy,
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.heading,
-    fontWeight: "700",
+    fontWeight: "800",
+  },
+  locationPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[1],
+    backgroundColor: tokens.color.surface.primary,
+    borderRadius: tokens.radius.pill,
+    borderWidth: 1,
+    borderColor: tokens.color.border.default,
+    paddingHorizontal: tokens.spacing[3],
+    paddingVertical: tokens.spacing[1],
   },
   location: {
     color: tokens.color.text.secondary,
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.small,
   },
+  hero: {
+    gap: tokens.spacing[1],
+    marginTop: tokens.spacing[2],
+  },
   greeting: {
     color: tokens.color.text.secondary,
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.body,
-    marginTop: tokens.spacing[4],
   },
   title: {
     color: tokens.color.text.primary,
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.title,
-    fontWeight: "700",
+    fontWeight: "800",
     lineHeight: tokens.typography.lineHeight.title,
   },
   searchBox: {
@@ -329,10 +324,11 @@ const styles = StyleSheet.create({
   categoryGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
+    justifyContent: "space-between",
     gap: tokens.spacing[3],
   },
   categoryCard: {
-    width: tokens.layout.categoryCardBasis,
+    width: "48%",
     minHeight: tokens.layout.categoryCardMinHeight,
     alignItems: "center",
     justifyContent: "center",
@@ -343,6 +339,10 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.color.surface.primary,
     padding: tokens.spacing[2],
   },
+  categoryCardActive: {
+    borderColor: tokens.color.brand.navy,
+    borderWidth: 2,
+  },
   iconCircle: {
     width: tokens.touchTarget.minimum,
     height: tokens.touchTarget.minimum,
@@ -351,12 +351,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  iconCircleActive: {
+    backgroundColor: tokens.color.brand.navy,
+  },
   categoryText: {
     color: tokens.color.text.primary,
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.small,
     fontWeight: "600",
     textAlign: "center",
+  },
+  categoryTextActive: {
+    color: tokens.color.brand.navy,
+    fontWeight: "700",
   },
   emptyCategories: {
     color: tokens.color.text.secondary,
@@ -365,12 +372,12 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.spacing[4],
   },
   nearbyCard: {
-    borderRadius: tokens.radius.medium,
+    borderRadius: tokens.radius.large,
     backgroundColor: tokens.color.surface.primary,
     borderWidth: 1,
     borderColor: tokens.color.border.default,
     padding: tokens.spacing[4],
-    gap: tokens.spacing[2],
+    gap: tokens.spacing[3],
   },
   nearbyCopy: {
     color: tokens.color.text.secondary,
@@ -378,37 +385,72 @@ const styles = StyleSheet.create({
     fontSize: tokens.typography.size.body,
     lineHeight: tokens.typography.lineHeight.body,
   },
-  primaryButton: {
-    minHeight: tokens.touchTarget.minimum,
-    borderRadius: tokens.radius.medium,
+  errorCopy: {
+    color: tokens.color.status.error,
+    fontFamily: tokens.typography.family,
+    fontSize: tokens.typography.size.body,
+    lineHeight: tokens.typography.lineHeight.body,
+  },
+  providerRow: {
+    flexDirection: "row",
+    gap: tokens.spacing[3],
+    borderTopWidth: 1,
+    borderTopColor: tokens.color.border.default,
+    paddingTop: tokens.spacing[3],
+  },
+  avatar: {
+    width: tokens.touchTarget.minimum,
+    height: tokens.touchTarget.minimum,
+    borderRadius: tokens.radius.pill,
     backgroundColor: tokens.color.brand.navy,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: tokens.spacing[4],
-    marginTop: tokens.spacing[2],
   },
-  primaryButtonText: {
+  avatarText: {
     color: tokens.color.text.inverse,
     fontFamily: tokens.typography.family,
-    fontSize: tokens.typography.size.body,
+    fontSize: tokens.typography.size.heading,
     fontWeight: "700",
   },
-  secondaryButton: {
-    minHeight: tokens.touchTarget.minimum,
-    borderRadius: tokens.radius.medium,
-    borderWidth: 1,
-    borderColor: tokens.color.brand.navy,
-    alignItems: "center",
-    justifyContent: "center",
+  providerInfo: {
+    flex: 1,
+    gap: tokens.spacing[1],
   },
-  secondaryButtonText: {
-    color: tokens.color.brand.navy,
+  providerName: {
+    color: tokens.color.text.primary,
     fontFamily: tokens.typography.family,
     fontSize: tokens.typography.size.body,
     fontWeight: "700",
   },
+  providerCategory: {
+    color: tokens.color.brand.navy,
+    fontFamily: tokens.typography.family,
+    fontSize: tokens.typography.size.small,
+    fontWeight: "600",
+  },
+  providerMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.spacing[1],
+  },
+  providerArea: {
+    color: tokens.color.text.secondary,
+    fontFamily: tokens.typography.family,
+    fontSize: tokens.typography.size.small,
+  },
+  providerRating: {
+    color: tokens.color.text.secondary,
+    fontFamily: tokens.typography.family,
+    fontSize: tokens.typography.size.small,
+  },
   navigation: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: tokens.spacing[2],
+  },
+  navItem: {
+    flexBasis: "48%",
+    flexGrow: 1,
   },
   trustNote: {
     color: tokens.color.text.secondary,

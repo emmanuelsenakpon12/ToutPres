@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "expo-router";
 import { useState } from "react";
 import {
   Pressable,
@@ -24,6 +23,7 @@ import {
   type Order,
 } from "../../src/api/client";
 import { useSession } from "../../src/auth/SessionContext";
+import { ButtonLink } from "../../src/ui/Button";
 import { tokens } from "../../src/theme/tokens";
 import {
   formatStartCodeForDisplay,
@@ -44,9 +44,7 @@ export default function OrdersScreen() {
     return (
       <View style={styles.centered}>
         <Info text="Connectez-vous pour consulter vos commandes." />
-        <Link href="/auth" asChild>
-          <ActionButton label="Se connecter" />
-        </Link>
+        <ButtonLink href="/auth" label="Se connecter" variant="primary" />
       </View>
     );
   }
@@ -73,9 +71,11 @@ export default function OrdersScreen() {
           <Text style={styles.body}>
             Une commande apparaîtra ici après l’acceptation d’une proposition.
           </Text>
-          <Link href="/requests" asChild>
-            <ActionButton label="Voir les demandes" />
-          </Link>
+          <ButtonLink
+            href="/requests"
+            label="Voir les demandes"
+            variant="primary"
+          />
         </View>
       )}
     </ScrollView>
@@ -149,7 +149,9 @@ function OrderCard({
     mutationFn: () => startOrder(order.id, startCodeInput, accessToken),
     onSuccess: async () => {
       setStartCodeInput("");
-      setNotice("Prestation démarrée. Le client a 72 heures pour confirmer la fin.");
+      setNotice(
+        "Prestation démarrée. Le client a 72 heures pour confirmer la fin.",
+      );
       setError("");
       await refreshOrders();
     },
@@ -395,17 +397,7 @@ function OrderCard({
       ) : null}
       {notice ? <Info text={notice} /> : null}
       {error ? <Info text={error} error /> : null}
-      <Link href="/conversations" asChild>
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.textButton,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={styles.textButtonLabel}>Ouvrir les messages</Text>
-        </Pressable>
-      </Link>
+      <ButtonLink href="/conversations" label="Ouvrir les messages" />
     </View>
   );
 }

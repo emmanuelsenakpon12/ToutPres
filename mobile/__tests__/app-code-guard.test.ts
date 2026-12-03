@@ -23,8 +23,8 @@ function walk(dir: string): string[] {
 }
 
 describe("code applicatif", () => {
-  const files = APP_DIRS.flatMap((dir) => walk(join(ROOT, dir))).filter((file) =>
-    /\.[jt]sx?$/.test(file),
+  const files = APP_DIRS.flatMap((dir) => walk(join(ROOT, dir))).filter(
+    (file) => /\.[jt]sx?$/.test(file),
   );
 
   it("contient au moins un fichier à vérifier", () => {

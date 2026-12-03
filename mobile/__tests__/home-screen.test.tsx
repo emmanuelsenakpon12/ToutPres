@@ -1,6 +1,5 @@
 import { fireEvent, render } from "@testing-library/react-native";
 import { describe, expect, it, jest } from "@jest/globals";
-import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import HomeScreen from "../app/index";
@@ -10,8 +9,10 @@ jest.mock("../src/api/client", () => ({
   fetchProviders: jest.fn(async (): Promise<Provider[]> => []),
 }));
 
+const mockPush = jest.fn();
+
 jest.mock("expo-router", () => ({
-  Link: ({ children }: { children: ReactNode }) => children,
+  useRouter: () => ({ push: mockPush }),
 }));
 
 jest.mock("lucide-react-native", () => {
@@ -24,7 +25,9 @@ jest.mock("lucide-react-native", () => {
     BookOpen: Icon,
     Hammer: Icon,
     Leaf: Icon,
+    MapPin: Icon,
     Search: Icon,
+    Star: Icon,
     Truck: Icon,
     Wrench: Icon,
     Zap: Icon,

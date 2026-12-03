@@ -19,10 +19,10 @@ Dernière mise à jour : 2026-12-02
 
 - API : `ruff check .` réussi ; `pytest` : 60 tests réussis, couverture totale 93,09 % ; `finance.py` couvert à 100 %.
 - OpenAPI : `manage.py spectacular` a régénéré `docs/api/openapi.yaml` sans erreur de schéma. L'avertissement restant concerne GDAL 3.6.2 et sa protection contre les références spatiales malveillantes.
-- Mobile : `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` (2 tests réussis) et `npx expo export --platform web` réussis. Un premier lancement Jest a expiré après 5 secondes ; les relances isolée et complète ont réussi.
+- Mobile (Node 24.23.0) : `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` (4 suites, 11 tests réussis) et `npx expo export --platform web` réussis. Les boutons de navigation sont désormais réels (ancien `Link asChild` sur `View` / `Pressable` remplacé par `src/ui/Button.tsx`) ; vérifié dans le navigateur (« Mes demandes » ouvre `/requests`).
 - Le build, les migrations et les tests API ont été validés dans les conteneurs Docker avec PostgreSQL/PostGIS. La CI GitHub n'a pas été exécutée.
-- Node.js 25.2.1 est hors de la version Node 24 prévue pour la CI et conseillée pour cet Expo SDK ; refaire la validation mobile avec Node 24 avant publication.
-- npm avait signalé 11 vulnérabilités modérées dans une vérification antérieure ; elles restent à réexaminer.
+- La validation mobile a été refaite avec Node 24.23.0 (version portable). Node 26 reste installé sur la machine ; la CI doit utiliser Node 24.
+- `npm audit` : 0 vulnérabilité. Corrigé par des `overrides` (`minimatch` ≥ 11.0.10, `glob` ^14.0.6), sans rétrograder Expo. Jest 30 est désormais la seule version déclarée (en devDependencies) avec `@types/jest`.
 
 ## Dépendances externes / décisions requises avant production
 

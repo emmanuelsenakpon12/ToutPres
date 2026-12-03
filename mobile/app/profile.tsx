@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
   Pressable,
@@ -18,6 +18,7 @@ import {
   updateProviderProfile,
 } from "../src/api/client";
 import { useSession } from "../src/auth/SessionContext";
+import { ButtonLink } from "../src/ui/Button";
 import { tokens } from "../src/theme/tokens";
 
 const profileSchema = z.object({
@@ -60,9 +61,7 @@ export default function ProfileScreen() {
     return (
       <View style={styles.centered}>
         <Info text="Connectez-vous pour gérer votre profil et vos données." />
-        <Link href="/auth" asChild>
-          <ActionButton label="Se connecter" />
-        </Link>
+        <ButtonLink href="/auth" label="Se connecter" variant="primary" />
       </View>
     );
   }

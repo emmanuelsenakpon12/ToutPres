@@ -297,19 +297,19 @@ export function issueStartCode(orderId: string, accessToken: string) {
 }
 
 /** Le prestataire saisit le code communiqué par le client. */
-export function startOrder(
-  orderId: string,
-  code: string,
-  accessToken: string,
-) {
-  return requestJson(`/orders/${encodeURIComponent(orderId)}/start/`, orderSchema, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
+export function startOrder(orderId: string, code: string, accessToken: string) {
+  return requestJson(
+    `/orders/${encodeURIComponent(orderId)}/start/`,
+    orderSchema,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ code }),
     },
-    body: JSON.stringify({ code }),
-  });
+  );
 }
 
 export function confirmOrder(orderId: string, accessToken: string) {

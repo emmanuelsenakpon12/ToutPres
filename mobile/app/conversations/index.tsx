@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "expo-router";
+import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { fetchConversations } from "../../src/api/client";
 import { useSession } from "../../src/auth/SessionContext";
+import { ButtonLink } from "../../src/ui/Button";
 import { tokens } from "../../src/theme/tokens";
 
 export default function ConversationsScreen() {
   const { session, isLoading } = useSession();
+  const router = useRouter();
   const conversationsQuery = useQuery({
     queryKey: ["conversations"],
     queryFn: () => fetchConversations(session!.tokens.access),
@@ -19,9 +21,7 @@ export default function ConversationsScreen() {
     return (
       <View style={styles.centered}>
         <Info text="Connectez-vous pour accéder à vos messages." />
-        <Link href="/auth" asChild>
-          <ActionButton label="Se connecter" />
-        </Link>
+        <ButtonLink href="/auth" label="Se connecter" variant="primary" />
       </View>
     );
   }
@@ -35,22 +35,18 @@ export default function ConversationsScreen() {
         <Info text={conversationsQuery.error.message} error />
       ) : conversationsQuery.data?.length ? (
         conversationsQuery.data.map((conversation) => (
-          <Link
+          <Pressable
             key={conversation.id}
-            href={`/conversations/${conversation.id}`}
-            asChild
+            accessibilityRole="button"
+            onPress={() => router.push(`/conversations/${conversation.id}`)}
+            style={({ pressed }) => [styles.card, pressed && styles.pressed]}
           >
-            <Pressable
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-            >
-              <Text style={styles.cardTitle}>
-                {conversation.counterpart_name}
-              </Text>
-              <Text style={styles.body}>{conversation.request_title}</Text>
-              <Text style={styles.meta}>{conversation.public_area}</Text>
-            </Pressable>
-          </Link>
+            <Text style={styles.cardTitle}>
+              {conversation.counterpart_name}
+            </Text>
+            <Text style={styles.body}>{conversation.request_title}</Text>
+            <Text style={styles.meta}>{conversation.public_area}</Text>
+          </Pressable>
         ))
       ) : (
         <View style={styles.card}>
@@ -61,14 +57,6 @@ export default function ConversationsScreen() {
         </View>
       )}
     </ScrollView>
-  );
-}
-
-function ActionButton({ label }: { label: string }) {
-  return (
-    <View style={styles.button}>
-      <Text style={styles.buttonLabel}>{label}</Text>
-    </View>
   );
 }
 

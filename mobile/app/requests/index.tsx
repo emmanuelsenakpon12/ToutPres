@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "expo-router";
 import { useState } from "react";
 import {
   Pressable,
@@ -20,6 +19,7 @@ import {
   type ServiceRequest,
 } from "../../src/api/client";
 import { useSession } from "../../src/auth/SessionContext";
+import { ButtonLink } from "../../src/ui/Button";
 import { tokens } from "../../src/theme/tokens";
 
 const proposalInputSchema = z.object({
@@ -47,9 +47,7 @@ export default function RequestsScreen() {
         <Text style={styles.body}>
           Connectez-vous pour consulter vos demandes.
         </Text>
-        <Link href="/auth" asChild>
-          <ActionButton label="Se connecter" />
-        </Link>
+        <ButtonLink href="/auth" label="Se connecter" variant="primary" />
       </View>
     );
   }
@@ -84,9 +82,11 @@ export default function RequestsScreen() {
               : "Les nouvelles demandes ouvertes apparaîtront ici."}
           </Text>
           {session.user.role === "client" ? (
-            <Link href="/requests/new" asChild>
-              <ActionButton label="Publier une demande" />
-            </Link>
+            <ButtonLink
+              href="/requests/new"
+              label="Publier une demande"
+              variant="primary"
+            />
           ) : null}
         </View>
       )}

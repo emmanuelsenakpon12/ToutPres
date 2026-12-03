@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link } from "expo-router";
 import { useState } from "react";
 import {
   Pressable,
@@ -13,6 +12,7 @@ import {
 
 import { createServiceRequest, fetchCategories } from "../../src/api/client";
 import { useSession } from "../../src/auth/SessionContext";
+import { ButtonLink } from "../../src/ui/Button";
 import { tokens } from "../../src/theme/tokens";
 
 const requestSchema = z.object({
@@ -161,14 +161,11 @@ export default function NewRequestScreen() {
       ) : null}
 
       {!session && !isSessionLoading ? (
-        <Link href="/auth" asChild>
-          <Pressable
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-          >
-            <Text style={styles.buttonText}>Se connecter pour continuer</Text>
-          </Pressable>
-        </Link>
+        <ButtonLink
+          href="/auth"
+          label="Se connecter pour continuer"
+          variant="primary"
+        />
       ) : (
         <Pressable
           accessibilityRole="button"
